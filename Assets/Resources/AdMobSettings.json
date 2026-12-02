@@ -1,9 +1,9 @@
 {
   "useTestAds": true,
-  "productionAndroidAppId": "ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY",
-  "productionBannerId": "ca-app-pub-XXXXXXXXXXXXXXXX/1111111111",
-  "productionInterstitialId": "ca-app-pub-XXXXXXXXXXXXXXXX/2222222222",
-  "productionRewardedId": "ca-app-pub-XXXXXXXXXXXXXXXX/3333333333",
+  "productionAndroidAppId": "ca-app-pub-1543189450912703~6556389115",
+  "productionBannerId": "ca-app-pub-1543189450912703/5299147764",
+  "productionInterstitialId": "ca-app-pub-1543189450912703/1051734818",
+  "productionRewardedId": "ca-app-pub-1543189450912703/5918541977",
   "interstitialEveryNRounds": 2,
   "interstitialCooldownSeconds": 60.0
 }

@@ -7,10 +7,10 @@ namespace BlockBlast.Unity
     public sealed class AdMobSettingsData
     {
         public bool useTestAds = true;
-        public string productionAndroidAppId = "ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY";
-        public string productionBannerId = "ca-app-pub-XXXXXXXXXXXXXXXX/1111111111";
-        public string productionInterstitialId = "ca-app-pub-XXXXXXXXXXXXXXXX/2222222222";
-        public string productionRewardedId = "ca-app-pub-XXXXXXXXXXXXXXXX/3333333333";
+        public string productionAndroidAppId = "ca-app-pub-1543189450912703~6556389115";
+        public string productionBannerId = "ca-app-pub-1543189450912703/5299147764";
+        public string productionInterstitialId = "ca-app-pub-1543189450912703/1051734818";
+        public string productionRewardedId = "ca-app-pub-1543189450912703/5918541977";
         public int interstitialEveryNRounds = 2;
         public float interstitialCooldownSeconds = 60f;
     }
