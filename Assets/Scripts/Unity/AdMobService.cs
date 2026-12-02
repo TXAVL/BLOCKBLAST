@@ -87,6 +87,11 @@ namespace BlockBlast.Unity
 
         public void ShowRewardedRevive(Action onRewardEarned, Action onFailedOrClosed)
         {
+            ShowRewardedAd(onRewardEarned, onFailedOrClosed);
+        }
+
+        public void ShowRewardedAd(Action onRewardEarned, Action onFailedOrClosed)
+        {
 #if ADMOB_SDK_INSTALLED
             if (_rewardedAd != null && _rewardedAd.CanShowAd())
             {
@@ -112,7 +117,7 @@ namespace BlockBlast.Unity
                 onFailedOrClosed?.Invoke();
             }
 #else
-            Debug.Log("[AdMob Mock] Rewarded ad watched -> granting Revive!");
+            Debug.Log("[AdMob Mock] Rewarded ad watched -> granting reward!");
             onRewardEarned?.Invoke();
 #endif
         }

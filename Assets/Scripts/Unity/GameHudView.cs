@@ -14,6 +14,11 @@ namespace BlockBlast.Unity
         private Text _midValueText;
         private Text _comboBannerText;
 
+        private Text _rerollBtnLabel;
+        private Text _bombBtnLabel;
+        private Text _laserBtnLabel;
+        private Text _shopCoinBtnLabel;
+
         private RectTransform _calloutRoot;
         private Text _calloutHeadlineText;
         private Text _calloutSubText;
@@ -45,14 +50,22 @@ namespace BlockBlast.Unity
         private Text _resetButtonLabel;
         private bool _resetArmed;
 
+        private GameObject _shopPanel;
+        private Text _shopBalanceText;
+        private Text _shopRerollOwnedText;
+        private Text _shopBombOwnedText;
+        private Text _shopLaserOwnedText;
+
         public bool IsModalOpen =>
             (_levelSelectPanel != null && _levelSelectPanel.activeSelf) ||
             (_settingsPanel != null && _settingsPanel.activeSelf) ||
+            (_shopPanel != null && _shopPanel.activeSelf) ||
             (_gameOverPanel != null && _gameOverPanel.activeSelf) ||
             (_victoryPanel != null && _victoryPanel.activeSelf);
 
         public void Initialize(
             RectTransform topBarParent,
+            RectTransform powerUpBarParent,
             RectTransform overlayParent,
             ProceduralSpriteFactory sprites,
             Font font,
@@ -61,6 +74,10 @@ namespace BlockBlast.Unity
             Action onSelectClassicClicked,
             Action<int> onSelectLevelClicked,
             Action onNextLevelClicked,
+            Action<PowerUpType> onUsePowerUpClicked,
+            Action<PowerUpType> onBuyPowerUpCoinsClicked,
+            Action<PowerUpType> onWatchAdForPowerUpClicked,
+            Action onWatchAdForCoinsClicked,
             Action onSettingsChanged,
             Action onResetProgressConfirmed,
             Action onUiClick)
@@ -72,6 +89,13 @@ namespace BlockBlast.Unity
                 () => { onUiClick?.Invoke(); onRestartClicked?.Invoke(); },
                 () => { onUiClick?.Invoke(); SetLevelSelectVisible(true); },
                 () => { onUiClick?.Invoke(); OpenSettings(); });
+
+            BuildPowerUpBar(
+                powerUpBarParent,
+                sprites,
+                font,
+                type => { onUiClick?.Invoke(); onUsePowerUpClicked?.Invoke(type); },
+                () => { onUiClick?.Invoke(); OpenShop(); });
 
             BuildCenterCallout(overlayParent, font);
 
@@ -105,6 +129,15 @@ namespace BlockBlast.Unity
                 onSettingsChanged,
                 onResetProgressConfirmed,
                 onUiClick);
+
+            BuildShopOverlay(
+                overlayParent,
+                sprites,
+                font,
+                type => { onUiClick?.Invoke(); onBuyPowerUpCoinsClicked?.Invoke(type); },
+                type => { onUiClick?.Invoke(); onWatchAdForPowerUpClicked?.Invoke(type); },
+                () => { onUiClick?.Invoke(); onWatchAdForCoinsClicked?.Invoke(); },
+                onUiClick);
         }
 
         public void UpdateClassicHud(int score, int bestScore)
@@ -129,12 +162,22 @@ namespace BlockBlast.Unity
             _midValueText.text = score.ToString();
         }
 
+        public void UpdateInventoryAndCoins(int coins, int rerolls, int bombs, int lasers)
+        {
+            if (_rerollBtnLabel != null) _rerollBtnLabel.text = rerolls > 0 ? "REROLL x" + rerolls : "REROLL +";
+            if (_bombBtnLabel != null) _bombBtnLabel.text = bombs > 0 ? "BOMB x" + bombs : "BOMB +";
+            if (_laserBtnLabel != null) _laserBtnLabel.text = lasers > 0 ? "LASER x" + lasers : "LASER +";
+            if (_shopCoinBtnLabel != null) _shopCoinBtnLabel.text = "SHOP " + coins + "C";
+
+            if (_shopBalanceText != null) _shopBalanceText.text = "COINS: " + coins;
+            if (_shopRerollOwnedText != null) _shopRerollOwnedText.text = "REROLL (Own: " + rerolls + ")";
+            if (_shopBombOwnedText != null) _shopBombOwnedText.text = "NEON BOMB 3x3 (Own: " + bombs + ")";
+            if (_shopLaserOwnedText != null) _shopLaserOwnedText.text = "LASER BLAST (Own: " + lasers + ")";
+        }
+
         public void RefreshLevelSelect(int unlockedLevel, GameMode activeMode, int activeLevelNumber)
         {
-            if (_levelButtons == null)
-            {
-                return;
-            }
+            if (_levelButtons == null) return;
 
             for (int i = 0; i < _levelButtons.Length; i++)
             {
@@ -172,31 +215,15 @@ namespace BlockBlast.Unity
 
         public void ShowComboBanner(string message)
         {
-            if (_comboBannerText == null || string.IsNullOrEmpty(message))
-            {
-                return;
-            }
-
-            if (_comboRoutine != null)
-            {
-                StopCoroutine(_comboRoutine);
-            }
-
+            if (_comboBannerText == null || string.IsNullOrEmpty(message)) return;
+            if (_comboRoutine != null) StopCoroutine(_comboRoutine);
             _comboRoutine = StartCoroutine(ShowComboCoroutine(message));
         }
 
         public void ShowHypeCallout(string headline, string subtext, Color accent)
         {
-            if (_calloutRoot == null || string.IsNullOrEmpty(headline))
-            {
-                return;
-            }
-
-            if (_calloutRoutine != null)
-            {
-                StopCoroutine(_calloutRoutine);
-            }
-
+            if (_calloutRoot == null || string.IsNullOrEmpty(headline)) return;
+            if (_calloutRoutine != null) StopCoroutine(_calloutRoutine);
             _calloutRoutine = StartCoroutine(HypeCalloutCoroutine(headline, subtext, accent));
         }
 
@@ -204,6 +231,17 @@ namespace BlockBlast.Unity
         {
             SetLevelSelectVisible(false);
             SetSettingsVisible(false);
+            SetShopVisible(false);
+        }
+
+        public void OpenShop()
+        {
+            SetShopVisible(true);
+        }
+
+        public void SetShopVisible(bool visible)
+        {
+            if (_shopPanel != null) _shopPanel.SetActive(visible);
         }
 
         public void SetGameOverVisible(bool visible, int finalScore, int bestScore, bool canRevive)
@@ -214,10 +252,7 @@ namespace BlockBlast.Unity
             {
                 _gameOverScoreText.text = "SCORE  " + finalScore;
                 _gameOverBestText.text = "BEST  " + bestScore;
-                if (_reviveButtonObj != null)
-                {
-                    _reviveButtonObj.SetActive(canRevive);
-                }
+                if (_reviveButtonObj != null) _reviveButtonObj.SetActive(canRevive);
             }
         }
 
@@ -228,17 +263,14 @@ namespace BlockBlast.Unity
             if (visible && level != null)
             {
                 _victoryTitleText.text = "STAGE " + level.LevelNumber + " CLEAR!";
-                _victoryDetailText.text = level.Title.ToUpperInvariant() + "  |  SCORE " + score;
+                _victoryDetailText.text = level.Title.ToUpperInvariant() + "  |  SCORE " + score + "  (+50C)";
                 _nextLevelButtonLabel.text = hasNextLevel ? "NEXT STAGE" : "PLAY CLASSIC";
             }
         }
 
         public void SetLevelSelectVisible(bool visible)
         {
-            if (_levelSelectPanel != null)
-            {
-                _levelSelectPanel.SetActive(visible);
-            }
+            if (_levelSelectPanel != null) _levelSelectPanel.SetActive(visible);
         }
 
         public void SetSettingsVisible(bool visible)
@@ -277,13 +309,10 @@ namespace BlockBlast.Unity
             int shown = Mathf.Min(current, target);
             switch (goalType)
             {
-                case LevelGoalType.CollectGems:
-                    return "GEMS " + shown + "/" + target;
-                case LevelGoalType.ClearLines:
-                    return "LINES " + shown + "/" + target;
+                case LevelGoalType.CollectGems: return "GEMS " + shown + "/" + target;
+                case LevelGoalType.ClearLines: return "LINES " + shown + "/" + target;
                 case LevelGoalType.ScoreTarget:
-                default:
-                    return shown + "/" + target;
+                default: return shown + "/" + target;
             }
         }
 
@@ -295,28 +324,126 @@ namespace BlockBlast.Unity
             Action onLevelsClicked,
             Action onSettingsClicked)
         {
-            var leftCard = CreateCard(parent, "LeftCard", sprites, new Vector2(0.03f, 0.25f), new Vector2(0.41f, 0.92f));
+            var leftCard = CreateCard(parent, "LeftCard", sprites, new Vector2(0.03f, 0.26f), new Vector2(0.41f, 0.94f));
             _leftTitleText = CreateLabel(leftCard, "SCORE", font, 19, BlockPalette.TextMuted, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
             _leftValueText = CreateLabel(leftCard, "0", font, 36, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
 
-            var midCard = CreateCard(parent, "MidCard", sprites, new Vector2(0.43f, 0.25f), new Vector2(0.61f, 0.92f));
+            var midCard = CreateCard(parent, "MidCard", sprites, new Vector2(0.43f, 0.26f), new Vector2(0.61f, 0.94f));
             _midTitleText = CreateLabel(midCard, "BEST", font, 19, BlockPalette.AccentGold, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
             _midValueText = CreateLabel(midCard, "0", font, 32, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
 
-            var levelsCard = CreateCard(parent, "LevelsButton", sprites, new Vector2(0.63f, 0.25f), new Vector2(0.75f, 0.92f));
+            var levelsCard = CreateCard(parent, "LevelsButton", sprites, new Vector2(0.63f, 0.26f), new Vector2(0.75f, 0.94f));
             levelsCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onLevelsClicked?.Invoke());
             CreateLabel(levelsCard, "LVLS", font, 22, BlockPalette.AccentGold, Vector2.zero, Vector2.one);
 
-            var setCard = CreateCard(parent, "SettingsButton", sprites, new Vector2(0.77f, 0.25f), new Vector2(0.87f, 0.92f));
+            var setCard = CreateCard(parent, "SettingsButton", sprites, new Vector2(0.77f, 0.26f), new Vector2(0.87f, 0.94f));
             setCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onSettingsClicked?.Invoke());
             CreateLabel(setCard, "SET", font, 22, BlockPalette.AccentPurple, Vector2.zero, Vector2.one);
 
-            var retryCard = CreateCard(parent, "RestartButton", sprites, new Vector2(0.89f, 0.25f), new Vector2(0.97f, 0.92f));
+            var retryCard = CreateCard(parent, "RestartButton", sprites, new Vector2(0.89f, 0.26f), new Vector2(0.97f, 0.94f));
             retryCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onRestartClicked?.Invoke());
             CreateLabel(retryCard, "R", font, 28, BlockPalette.AccentCyan, Vector2.zero, Vector2.one);
 
-            _comboBannerText = CreateLabel(parent, string.Empty, font, 32, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.24f));
+            _comboBannerText = CreateLabel(parent, string.Empty, font, 30, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.24f));
             _comboBannerText.color = new Color(BlockPalette.AccentCyan.r, BlockPalette.AccentCyan.g, BlockPalette.AccentCyan.b, 0f);
+        }
+
+        private void BuildPowerUpBar(
+            RectTransform parent,
+            ProceduralSpriteFactory sprites,
+            Font font,
+            Action<PowerUpType> onUsePowerUpClicked,
+            Action onShopClicked)
+        {
+            CreateActionButton(parent, "REROLL x1", sprites, font, BlockPalette.HudCard, BlockPalette.AccentCyan,
+                new Vector2(0.00f, 0.08f), new Vector2(0.24f, 0.92f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Reroll), out _rerollBtnLabel, 22);
+
+            CreateActionButton(parent, "BOMB x1", sprites, font, BlockPalette.HudCard, new Color(1f, 0.55f, 0.15f, 1f),
+                new Vector2(0.255f, 0.08f), new Vector2(0.495f, 0.92f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Bomb), out _bombBtnLabel, 22);
+
+            CreateActionButton(parent, "LASER x1", sprites, font, BlockPalette.HudCard, BlockPalette.AccentPurple,
+                new Vector2(0.51f, 0.08f), new Vector2(0.75f, 0.92f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Laser), out _laserBtnLabel, 22);
+
+            CreateActionButton(parent, "SHOP 100C", sprites, font, BlockPalette.AccentGold, BlockPalette.Background,
+                new Vector2(0.765f, 0.08f), new Vector2(1.00f, 0.92f),
+                () => onShopClicked?.Invoke(), out _shopCoinBtnLabel, 22);
+        }
+
+        private void BuildShopOverlay(
+            RectTransform parent,
+            ProceduralSpriteFactory sprites,
+            Font font,
+            Action<PowerUpType> onBuyCoins,
+            Action<PowerUpType> onWatchAdPowerUp,
+            Action onWatchAdCoins,
+            Action onUiClick)
+        {
+            _shopPanel = CreateOverlayBackdrop(parent, "ShopOverlay");
+            var modal = CreateCard(_shopPanel.GetComponent<RectTransform>(), "ShopModal", sprites, new Vector2(0.05f, 0.11f), new Vector2(0.95f, 0.89f));
+
+            CreateLabel(modal, "NEON VIP SHOP", font, 42, BlockPalette.AccentGold, new Vector2(0.05f, 0.89f), new Vector2(0.82f, 0.97f));
+            CreateActionButton(modal, "X", sprites, font, BlockPalette.EmptyCell, BlockPalette.TextPrimary,
+                new Vector2(0.84f, 0.90f), new Vector2(0.96f, 0.97f), () => { onUiClick?.Invoke(); SetShopVisible(false); });
+
+            _shopBalanceText = CreateLabel(modal, "COINS: 100", font, 34, BlockPalette.AccentCyan, new Vector2(0.05f, 0.80f), new Vector2(0.95f, 0.88f));
+
+            // Free Coins via Watch Ad
+            CreateActionButton(modal, "WATCH AD  ->  +" + SaveService.WatchAdCoinsReward + " FREE COINS", sprites, font,
+                BlockPalette.AccentGold, BlockPalette.Background,
+                new Vector2(0.06f, 0.69f), new Vector2(0.94f, 0.78f),
+                () => onWatchAdCoins?.Invoke(), out _, 26);
+
+            // Row 1: REROLL
+            BuildShopItemRow(modal, sprites, font, 0.48f, 0.66f,
+                "REROLL (Own: 1)", "Refresh all 3 tray pieces",
+                SaveService.RerollPrice, PowerUpType.Reroll,
+                out _shopRerollOwnedText, onBuyCoins, onWatchAdPowerUp);
+
+            // Row 2: BOMB
+            BuildShopItemRow(modal, sprites, font, 0.27f, 0.45f,
+                "NEON BOMB 3x3 (Own: 1)", "Blasts densest 3x3 zone & collects gems",
+                SaveService.BombPrice, PowerUpType.Bomb,
+                out _shopBombOwnedText, onBuyCoins, onWatchAdPowerUp);
+
+            // Row 3: LASER
+            BuildShopItemRow(modal, sprites, font, 0.06f, 0.24f,
+                "LASER BLAST (Own: 1)", "Clears densest full row or column",
+                SaveService.LaserPrice, PowerUpType.Laser,
+                out _shopLaserOwnedText, onBuyCoins, onWatchAdPowerUp);
+
+            _shopPanel.SetActive(false);
+        }
+
+        private void BuildShopItemRow(
+            RectTransform parent,
+            ProceduralSpriteFactory sprites,
+            Font font,
+            float yMin,
+            float yMax,
+            string title,
+            string desc,
+            int coinPrice,
+            PowerUpType type,
+            out Text titleLabel,
+            Action<PowerUpType> onBuyCoins,
+            Action<PowerUpType> onWatchAdPowerUp)
+        {
+            var card = CreateCard(parent, "ShopItem_" + type, sprites, new Vector2(0.06f, yMin), new Vector2(0.94f, yMax));
+            card.GetComponent<Image>().color = BlockPalette.EmptyCell;
+
+            titleLabel = CreateLabel(card, title, font, 28, BlockPalette.TextPrimary, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
+            CreateLabel(card, desc, font, 20, BlockPalette.TextMuted, new Vector2(0.04f, 0.36f), new Vector2(0.96f, 0.60f));
+
+            CreateActionButton(card, "BUY " + coinPrice + "C", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
+                new Vector2(0.04f, 0.06f), new Vector2(0.48f, 0.36f),
+                () => onBuyCoins?.Invoke(type), out _, 24);
+
+            CreateActionButton(card, "FREE +1 (AD)", sprites, font, BlockPalette.AccentPurple, BlockPalette.TextPrimary,
+                new Vector2(0.52f, 0.06f), new Vector2(0.96f, 0.36f),
+                () => onWatchAdPowerUp?.Invoke(type), out _, 24);
         }
 
         private void BuildCenterCallout(RectTransform overlayParent, Font font)
@@ -382,7 +509,7 @@ namespace BlockBlast.Unity
             var modal = CreateCard(_victoryPanel.GetComponent<RectTransform>(), "VictoryModal", sprites, new Vector2(0.08f, 0.28f), new Vector2(0.92f, 0.72f));
 
             _victoryTitleText = CreateLabel(modal, "STAGE CLEAR!", font, 50, BlockPalette.AccentGold, new Vector2(0.05f, 0.68f), new Vector2(0.95f, 0.92f));
-            _victoryDetailText = CreateLabel(modal, string.Empty, font, 30, BlockPalette.TextPrimary, new Vector2(0.05f, 0.48f), new Vector2(0.95f, 0.66f));
+            _victoryDetailText = CreateLabel(modal, string.Empty, font, 28, BlockPalette.TextPrimary, new Vector2(0.05f, 0.48f), new Vector2(0.95f, 0.66f));
 
             CreateActionButton(modal, "NEXT STAGE", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
                 new Vector2(0.14f, 0.24f), new Vector2(0.86f, 0.40f), () => onNextLevelClicked?.Invoke(), out _nextLevelButtonLabel);
@@ -581,8 +708,7 @@ namespace BlockBlast.Unity
             {
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / popIn);
-                float scale = Mathf.Lerp(0.45f, 1.15f, t);
-                _calloutRoot.localScale = Vector3.one * scale;
+                _calloutRoot.localScale = Vector3.one * Mathf.Lerp(0.45f, 1.15f, t);
                 yield return null;
             }
 
@@ -656,7 +782,7 @@ namespace BlockBlast.Unity
             Vector2 anchorMax,
             Action onClick)
         {
-            return CreateActionButton(parent, text, sprites, font, bgColor, textColor, anchorMin, anchorMax, onClick, out _);
+            return CreateActionButton(parent, text, sprites, font, bgColor, textColor, anchorMin, anchorMax, onClick, out _, 30);
         }
 
         private static Button CreateActionButton(
@@ -669,7 +795,8 @@ namespace BlockBlast.Unity
             Vector2 anchorMin,
             Vector2 anchorMax,
             Action onClick,
-            out Text label)
+            out Text label,
+            int fontSize = 30)
         {
             var go = new GameObject("Btn_" + text, typeof(RectTransform), typeof(Image), typeof(Button));
             go.transform.SetParent(parent, false);
@@ -687,7 +814,7 @@ namespace BlockBlast.Unity
             var btn = go.GetComponent<Button>();
             btn.onClick.AddListener(() => onClick?.Invoke());
 
-            label = CreateLabel(rt, text, font, 30, textColor, Vector2.zero, Vector2.one);
+            label = CreateLabel(rt, text, font, fontSize, textColor, Vector2.zero, Vector2.one);
             return btn;
         }
 

@@ -179,6 +179,53 @@ namespace BlockBlast.Core
             return cleared;
         }
 
+        public PowerUpResult UsePowerUp(PowerUpType type)
+        {
+            if (IsGameOver || IsLevelCompleted)
+            {
+                return PowerUpResult.Failed(type);
+            }
+
+            switch (type)
+            {
+                case PowerUpType.Reroll:
+                    RefillTray();
+                    UpdateEndState();
+                    return new PowerUpResult(true, type, Array.Empty<GridPosition>(), 0, IsLevelCompleted);
+
+                case PowerUpType.Bomb:
+                {
+                    ClearLinesResult blast = Board.BlastDensest3x3();
+                    if (blast.ClearedCells.Count == 0)
+                    {
+                        return PowerUpResult.Failed(type);
+                    }
+
+                    GemsCollected += blast.GemsCollected;
+                    Scoring.ApplyTurn(0, 1, Board.IsEmpty());
+                    UpdateEndState();
+                    return new PowerUpResult(true, type, blast.ClearedCells, blast.GemsCollected, IsLevelCompleted);
+                }
+
+                case PowerUpType.Laser:
+                {
+                    ClearLinesResult laser = Board.BlastDensestLine();
+                    if (laser.ClearedCells.Count == 0)
+                    {
+                        return PowerUpResult.Failed(type);
+                    }
+
+                    GemsCollected += laser.GemsCollected;
+                    Scoring.ApplyTurn(0, 1, Board.IsEmpty());
+                    UpdateEndState();
+                    return new PowerUpResult(true, type, laser.ClearedCells, laser.GemsCollected, IsLevelCompleted);
+                }
+
+                default:
+                    return PowerUpResult.Failed(type);
+            }
+        }
+
         public int GetCurrentGoalProgress()
         {
             if (CurrentMode != GameMode.Adventure || CurrentLevel == null)

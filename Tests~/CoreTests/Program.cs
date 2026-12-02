@@ -22,6 +22,7 @@ namespace BlockBlast.Tests
             Run("BoardGrid_GemCollectionOnLineClear", TestGemCollectionOnLineClear);
             Run("BlockBlastEngine_AdventureModeSwitchAndProgress", TestAdventureModeSwitchAndProgress);
             Run("BoardGrid_ReviveClearsCenterWithoutDeletingGems", TestRevivePreservesGems);
+            Run("BlockBlastEngine_PowerUpsBombLaserAndReroll", TestPowerUps);
 
             Console.WriteLine();
             Console.WriteLine("TOTAL: " + (_passed + _failed) + " | PASSED: " + _passed + " | FAILED: " + _failed);
@@ -301,6 +302,34 @@ namespace BlockBlast.Tests
             Assert(cleared.Count == 14, "Expected 14 non-gem cells cleared, got " + cleared.Count);
             Assert(board.RemainingGemCount == 2, "Revive must preserve collectible gem cells");
             Assert(board.HasGem(3, 3) && board.HasGem(4, 4), "Gem positions must remain intact");
+        }
+
+        private static void TestPowerUps()
+        {
+            var engine = new BlockBlastEngine(8, 0, seed: 55);
+            engine.StartAdventureLevel(1); // 4 gems + 4 center blocks
+
+            // Reroll should succeed and keep 3 non-null pieces
+            PowerUpResult reroll = engine.UsePowerUp(PowerUpType.Reroll);
+            Assert(reroll.Succeeded, "Reroll should succeed");
+            for (int i = 0; i < BlockBlastEngine.TraySize; i++)
+            {
+                Assert(engine.GetTrayPiece(i) != null, "Tray slot should not be null after reroll");
+            }
+
+            // Bomb should blast densest 3x3 and collect gems inside it
+            int beforeOccupied = engine.Board.OccupiedCount;
+            PowerUpResult bomb = engine.UsePowerUp(PowerUpType.Bomb);
+            Assert(bomb.Succeeded, "Bomb should succeed on non-empty board");
+            Assert(bomb.ClearedCells.Count > 0, "Bomb should clear cells");
+            Assert(engine.Board.OccupiedCount < beforeOccupied, "Occupied count must drop after Bomb");
+
+            // Laser should clear densest line
+            int beforeLaser = engine.Board.OccupiedCount;
+            PowerUpResult laser = engine.UsePowerUp(PowerUpType.Laser);
+            Assert(laser.Succeeded, "Laser should succeed while blocks remain");
+            Assert(laser.ClearedCells.Count > 0, "Laser should clear cells");
+            Assert(engine.Board.OccupiedCount < beforeLaser, "Occupied count must drop after Laser");
         }
     }
 }

@@ -130,7 +130,7 @@ namespace BlockBlast.Unity
             var topBarGo = new GameObject("TopHudRegion", typeof(RectTransform));
             topBarGo.transform.SetParent(_safeAreaRoot, false);
             var topBarRt = topBarGo.GetComponent<RectTransform>();
-            topBarRt.anchorMin = new Vector2(0f, 0.82f);
+            topBarRt.anchorMin = new Vector2(0f, 0.84f);
             topBarRt.anchorMax = new Vector2(1f, 0.99f);
             topBarRt.offsetMin = Vector2.zero;
             topBarRt.offsetMax = Vector2.zero;
@@ -138,8 +138,8 @@ namespace BlockBlast.Unity
             var boardSlotGo = new GameObject("BoardRegion", typeof(RectTransform));
             boardSlotGo.transform.SetParent(_safeAreaRoot, false);
             var boardSlotRt = boardSlotGo.GetComponent<RectTransform>();
-            boardSlotRt.anchorMin = new Vector2(0.04f, 0.30f);
-            boardSlotRt.anchorMax = new Vector2(0.96f, 0.81f);
+            boardSlotRt.anchorMin = new Vector2(0.04f, 0.36f);
+            boardSlotRt.anchorMax = new Vector2(0.96f, 0.83f);
             boardSlotRt.offsetMin = Vector2.zero;
             boardSlotRt.offsetMax = Vector2.zero;
 
@@ -153,6 +153,15 @@ namespace BlockBlast.Unity
 
             _boardView = boardGo.GetComponent<BoardView>();
             _boardView.Initialize(_engine.Board.Size, _sprites, font);
+
+            // Power-Up quick bar between Board and Tray
+            var powerUpBarGo = new GameObject("PowerUpBarRegion", typeof(RectTransform));
+            powerUpBarGo.transform.SetParent(_safeAreaRoot, false);
+            var powerUpBarRt = powerUpBarGo.GetComponent<RectTransform>();
+            powerUpBarRt.anchorMin = new Vector2(0.04f, 0.29f);
+            powerUpBarRt.anchorMax = new Vector2(0.96f, 0.35f);
+            powerUpBarRt.offsetMin = Vector2.zero;
+            powerUpBarRt.offsetMax = Vector2.zero;
 
             // Bottom strip (0.00..0.08) reserved for AdMob Adaptive Banner so fingers never mis-tap ads
             var trayPanelGo = new GameObject("TrayRegion", typeof(RectTransform), typeof(Image));
@@ -209,6 +218,7 @@ namespace BlockBlast.Unity
             _hudView = gameObject.AddComponent<GameHudView>();
             _hudView.Initialize(
                 topBarRt,
+                powerUpBarRt,
                 overlayLayerRt,
                 _sprites,
                 font,
@@ -217,6 +227,10 @@ namespace BlockBlast.Unity
                 SelectClassicMode,
                 SelectAdventureLevel,
                 ProceedToNextLevel,
+                HandleUsePowerUp,
+                HandleBuyPowerUpWithCoins,
+                HandleWatchAdForPowerUp,
+                HandleWatchAdForCoins,
                 HandleSettingsChanged,
                 HandleResetProgress,
                 HandleUiClick);
@@ -283,8 +297,15 @@ namespace BlockBlast.Unity
                     SaveService.SaveHighScore(_engine.Scoring.HighScore);
                 }
 
+                if (result.ClearedLines.TotalLines > 0)
+                {
+                    int coinReward = result.ClearedLines.TotalLines * (result.ScoreDelta.NewComboCount >= 2 ? 10 : 5);
+                    SaveService.AddCoins(coinReward);
+                }
+
                 if (result.IsLevelCompleted && _engine.CurrentLevel != null)
                 {
+                    SaveService.AddCoins(50);
                     int nextUnlock = Mathf.Min(_engine.CurrentLevel.LevelNumber + 1, LevelCatalog.TotalLevels);
                     if (nextUnlock > _unlockedLevel)
                     {
@@ -430,6 +451,119 @@ namespace BlockBlast.Unity
             RefreshAllViews();
         }
 
+        private void HandleUsePowerUp(PowerUpType type)
+        {
+            if (_engine.IsGameOver || _engine.IsLevelCompleted)
+            {
+                return;
+            }
+
+            if (SaveService.GetPowerUpCount(type) <= 0)
+            {
+                _hudView.OpenShop();
+                return;
+            }
+
+            PowerUpResult result = _engine.UsePowerUp(type);
+            if (!result.Succeeded)
+            {
+                _hudView.ShowComboBanner("BOARD IS EMPTY!");
+                return;
+            }
+
+            SaveService.TryConsumePowerUp(type);
+
+            if (result.IsLevelCompleted && _engine.CurrentLevel != null)
+            {
+                SaveService.AddCoins(50);
+                int nextUnlock = Mathf.Min(_engine.CurrentLevel.LevelNumber + 1, LevelCatalog.TotalLevels);
+                if (nextUnlock > _unlockedLevel)
+                {
+                    _unlockedLevel = nextUnlock;
+                    SaveService.SaveUnlockedLevel(_unlockedLevel, LevelCatalog.TotalLevels);
+                }
+            }
+
+            RefreshAllViews();
+
+            if (type == PowerUpType.Reroll)
+            {
+                _audio?.PlayGem();
+                _haptics?.PlaceTick();
+                _hudView.ShowComboBanner("TRAY REFRESHED!");
+            }
+            else if (type == PowerUpType.Bomb)
+            {
+                _audio?.PlayLineClear(4, 3);
+                _haptics?.LineClearPunch(5);
+                Color bombColor = new Color(1f, 0.55f, 0.15f, 1f);
+                _boardView.PlayPlacementFeedback(null, result.ClearedCells, bombColor, 0, 4);
+                _hudView.ShowHypeCallout("NEON BOMB!", "3x3 BLAST!", bombColor);
+                _voice?.Speak("Boom!", 1.12f, 1.08f);
+            }
+            else if (type == PowerUpType.Laser)
+            {
+                _audio?.PlayLineClear(5, 4);
+                _haptics?.LineClearPunch(5);
+                _boardView.PlayPlacementFeedback(null, result.ClearedCells, BlockPalette.AccentPurple, 0, 4);
+                _hudView.ShowHypeCallout("LASER BLAST!", "LINE VAPORIZED!", BlockPalette.AccentPurple);
+                _voice?.Speak("Laser blast!", 1.15f, 1.06f);
+            }
+        }
+
+        private void HandleBuyPowerUpWithCoins(PowerUpType type)
+        {
+            int price = SaveService.GetPowerUpPrice(type);
+            if (SaveService.TrySpendCoins(price))
+            {
+                SaveService.AddPowerUp(type, 1);
+                _audio?.PlayGem();
+                _haptics?.PlaceTick();
+                RefreshAllViews();
+                _hudView.ShowComboBanner("BOUGHT " + type.ToString().ToUpperInvariant() + "!");
+            }
+            else
+            {
+                _hudView.ShowComboBanner("NOT ENOUGH COINS!");
+            }
+        }
+
+        private void HandleWatchAdForPowerUp(PowerUpType type)
+        {
+            _adMob?.ShowRewardedAd(
+                onRewardEarned: () =>
+                {
+                    SaveService.AddPowerUp(type, 1);
+                    _audio?.PlayVictory();
+                    _haptics?.VictoryPulse();
+                    RefreshAllViews();
+                    _hudView.ShowComboBanner("+1 FREE " + type.ToString().ToUpperInvariant() + "!");
+                    _voice?.Speak("Reward claimed!", 1.10f, 1.05f);
+                },
+                onFailedOrClosed: () =>
+                {
+                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                });
+        }
+
+        private void HandleWatchAdForCoins()
+        {
+            _adMob?.ShowRewardedAd(
+                onRewardEarned: () =>
+                {
+                    SaveService.AddCoins(SaveService.WatchAdCoinsReward);
+                    _audio?.PlayVictory();
+                    _haptics?.VictoryPulse();
+                    RefreshAllViews();
+                    _hudView.ShowComboBanner("+" + SaveService.WatchAdCoinsReward + " FREE COINS!");
+                    _voice?.Speak("Bonus coins!", 1.12f, 1.05f);
+                },
+                onFailedOrClosed: () =>
+                {
+                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                });
+        }
+
         private void HandleReviveRequested()
         {
             if (!_engine.CanRevive || _adMob == null)
@@ -499,6 +633,11 @@ namespace BlockBlast.Unity
 
             bool canRevive = _engine.CanRevive && (_adMob == null || _adMob.IsRewardedReady);
             _hudView.SetGameOverVisible(_engine.IsGameOver, _engine.Scoring.Score, _engine.Scoring.HighScore, canRevive);
+            _hudView.UpdateInventoryAndCoins(
+                SaveService.GetCoins(),
+                SaveService.GetPowerUpCount(PowerUpType.Reroll),
+                SaveService.GetPowerUpCount(PowerUpType.Bomb),
+                SaveService.GetPowerUpCount(PowerUpType.Laser));
             _hudView.RefreshLevelSelect(
                 _unlockedLevel,
                 _engine.CurrentMode,

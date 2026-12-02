@@ -396,5 +396,115 @@ namespace BlockBlast.Core
 
             return cleared;
         }
+
+        public ClearLinesResult BlastDensest3x3()
+        {
+            int bestRow = -1;
+            int bestCol = -1;
+            int bestScore = 0;
+
+            for (int cr = 0; cr < Size; cr++)
+            {
+                for (int cc = 0; cc < Size; cc++)
+                {
+                    int score = 0;
+                    for (int r = Math.Max(0, cr - 1); r <= Math.Min(Size - 1, cr + 1); r++)
+                    {
+                        for (int c = Math.Max(0, cc - 1); c <= Math.Min(Size - 1, cc + 1); c++)
+                        {
+                            if (_cells[r, c] != 0)
+                            {
+                                // Prioritize clusters with gems slightly higher
+                                score += _gems[r, c] > 0 ? 3 : 1;
+                            }
+                        }
+                    }
+
+                    if (score > bestScore)
+                    {
+                        bestScore = score;
+                        bestRow = cr;
+                        bestCol = cc;
+                    }
+                }
+            }
+
+            if (bestScore == 0)
+            {
+                return new ClearLinesResult(Array.Empty<GridPosition>(), 0);
+            }
+
+            var cleared = new List<GridPosition>();
+            int gemsCollected = 0;
+
+            for (int r = Math.Max(0, bestRow - 1); r <= Math.Min(Size - 1, bestRow + 1); r++)
+            {
+                for (int c = Math.Max(0, bestCol - 1); c <= Math.Min(Size - 1, bestCol + 1); c++)
+                {
+                    if (_cells[r, c] != 0)
+                    {
+                        _cells[r, c] = 0;
+                        if (_gems[r, c] > 0)
+                        {
+                            _gems[r, c] = 0;
+                            gemsCollected++;
+                        }
+                        cleared.Add(new GridPosition(r, c));
+                    }
+                }
+            }
+
+            return new ClearLinesResult(cleared, gemsCollected);
+        }
+
+        public ClearLinesResult BlastDensestLine()
+        {
+            bool bestIsRow = true;
+            int bestIndex = -1;
+            int bestScore = 0;
+
+            for (int r = 0; r < Size; r++)
+            {
+                int score = 0;
+                for (int c = 0; c < Size; c++)
+                {
+                    if (_cells[r, c] != 0) score += _gems[r, c] > 0 ? 3 : 1;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestIsRow = true;
+                    bestIndex = r;
+                }
+            }
+
+            for (int c = 0; c < Size; c++)
+            {
+                int score = 0;
+                for (int r = 0; r < Size; r++)
+                {
+                    if (_cells[r, c] != 0) score += _gems[r, c] > 0 ? 3 : 1;
+                }
+
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestIsRow = false;
+                    bestIndex = c;
+                }
+            }
+
+            if (bestScore == 0 || bestIndex < 0)
+            {
+                return new ClearLinesResult(Array.Empty<GridPosition>(), 0);
+            }
+
+            ClearPreview target = bestIsRow
+                ? new ClearPreview(new[] { bestIndex }, Array.Empty<int>())
+                : new ClearPreview(Array.Empty<int>(), new[] { bestIndex });
+
+            return ClearLinesWithGems(target);
+        }
     }
 }
