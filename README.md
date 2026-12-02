@@ -36,6 +36,18 @@ Phiên bản **NEON VIP** của game xếp khối 8x8 chạy mượt trên Andro
 3. Mở project bằng Unity `6000.6.8f1` (`AndroidProjectSetup` sẽ tự tạo `Main.unity` và cấu hình Android).
 4. Nhấn **Play** để test trong Editor, hoặc chọn menu **`BlockBlast -> 2. Build Android APK`** -> file đầu ra tại `Builds/Android/BlockBlast.apk`.
 
+## Tích hợp Google AdMob SDK (An toàn trước khi lên CH Play)
+
+- **Mặc định bật `UseTestAds = true`** trong `Assets/Scripts/Unity/AdMobConfig.cs` (dùng bộ Test App ID & Test Ad Unit ID chính thức của Google để tránh khóa tài khoản AdMob vì Invalid Traffic khi game chưa lên CH Play).
+- **3 định dạng quảng cáo đã đấu nối sẵn**:
+  - **Adaptive Bottom Banner**: Chừa sẵn dải đáy dưới khay khối để người chơi không chạm nhầm quảng cáo khi kéo khối.
+  - **Interstitial**: Tự giới hạn tần suất (mỗi 2 ván, cooldown tối thiểu 60 giây).
+  - **Rewarded (`REVIVE (WATCH AD)`)**: Xuất hiện trên màn hình Game Over (1 lần/ván), xem xong sẽ xóa vùng 4x4 giữa bảng và phát lại 3 khối mới để chơi tiếp.
+- **Cách bật SDK AdMob thật trên máy Unity `6000.6.8f1`**:
+  1. Trong Unity chọn **`BlockBlast -> AdMob -> 1. Download Official Google Mobile Ads SDK`**, tải file `.unitypackage` mới nhất và kéo thả import vào project.
+  2. Script `AdMobSetup` sẽ tự phát hiện `GoogleMobileAds` và bật `#define ADMOB_SDK_INSTALLED` (hoặc bấm tay **`BlockBlast -> AdMob -> 2. Sync AdMob Define & Manifest App ID`**).
+  3. Khi chuẩn bị phát hành lên CH Play: điền App ID + 3 Ad Unit ID thật của bạn vào `Assets/Scripts/Unity/AdMobConfig.cs`, đổi `UseTestAds = false`, rồi bấm **`BlockBlast -> AdMob -> 2. Sync AdMob Define & Manifest App ID`** trước khi build APK/AAB.
+
 ## Chạy Unit Test không cần Unity
 
 ```powershell

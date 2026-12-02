@@ -21,6 +21,7 @@ namespace BlockBlast.Tests
             Run("LevelCatalog_All20LevelsValidAndPlayable", TestAll20AdventureLevels);
             Run("BoardGrid_GemCollectionOnLineClear", TestGemCollectionOnLineClear);
             Run("BlockBlastEngine_AdventureModeSwitchAndProgress", TestAdventureModeSwitchAndProgress);
+            Run("BoardGrid_ReviveClearsCenterWithoutDeletingGems", TestRevivePreservesGems);
 
             Console.WriteLine();
             Console.WriteLine("TOTAL: " + (_passed + _failed) + " | PASSED: " + _passed + " | FAILED: " + _failed);
@@ -278,6 +279,28 @@ namespace BlockBlast.Tests
             Assert(engine.CurrentMode == GameMode.Classic, "Expected Classic mode");
             Assert(engine.CurrentLevel == null, "Classic mode should have null CurrentLevel");
             Assert(engine.Board.IsEmpty(), "Classic mode should start with an empty board");
+        }
+
+        private static void TestRevivePreservesGems()
+        {
+            var board = new BoardGrid(8);
+            board.LoadPattern(new[]
+            {
+                "........",
+                "........",
+                "..1111..",
+                "..1A11..",
+                "..11B1..",
+                "..1111..",
+                "........",
+                "........"
+            });
+
+            IReadOnlyList<GridPosition> cleared = board.ClearCenterAreaForRevive(2, 5, 2, 5);
+            // 16 cells in 4x4 center minus 2 gem cells = 14 non-gem cells cleared
+            Assert(cleared.Count == 14, "Expected 14 non-gem cells cleared, got " + cleared.Count);
+            Assert(board.RemainingGemCount == 2, "Revive must preserve collectible gem cells");
+            Assert(board.HasGem(3, 3) && board.HasGem(4, 4), "Gem positions must remain intact");
         }
     }
 }

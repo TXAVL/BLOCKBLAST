@@ -85,6 +85,7 @@ namespace BlockBlast.Core
         public int GemsCollected { get; private set; }
         public bool IsLevelCompleted { get; private set; }
         public bool IsGameOver { get; private set; }
+        public bool HasUsedRevive { get; private set; }
 
         private readonly TrayGenerator _trayGenerator;
         private readonly BlockShape[] _tray = new BlockShape[TraySize];
@@ -139,6 +140,7 @@ namespace BlockBlast.Core
             GemsCollected = 0;
             IsLevelCompleted = false;
             IsGameOver = false;
+            HasUsedRevive = false;
             RefillTray();
             UpdateEndState();
         }
@@ -153,8 +155,28 @@ namespace BlockBlast.Core
             GemsCollected = 0;
             IsLevelCompleted = false;
             IsGameOver = false;
+            HasUsedRevive = false;
             RefillTray();
             UpdateEndState();
+        }
+
+        public bool CanRevive => IsGameOver && !IsLevelCompleted && !HasUsedRevive;
+
+        public IReadOnlyList<GridPosition> ReviveFromGameOver()
+        {
+            if (!CanRevive)
+            {
+                return Array.Empty<GridPosition>();
+            }
+
+            HasUsedRevive = true;
+            // Clear center 4x4 non-gem blocks to open breathing room and deal a fresh placeable tray
+            int start = Math.Max(0, (Board.Size / 2) - 2);
+            int end = Math.Min(Board.Size - 1, start + 3);
+            IReadOnlyList<GridPosition> cleared = Board.ClearCenterAreaForRevive(start, end, start, end);
+            RefillTray();
+            UpdateEndState();
+            return cleared;
         }
 
         public int GetCurrentGoalProgress()

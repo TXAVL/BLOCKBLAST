@@ -11,4 +11,11 @@
         </intent>
     </queries>
 
+    <application>
+        <!-- Google AdMob App ID (Mac dinh dung Test App ID an toan truoc khi len CH Play) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-3940256099942544~3347511713" />
+    </application>
+
 </manifest>

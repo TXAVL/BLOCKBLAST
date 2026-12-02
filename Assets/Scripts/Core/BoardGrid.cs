@@ -378,5 +378,23 @@ namespace BlockBlast.Core
         {
             return ClearLinesWithGems(lines).ClearedCells;
         }
+
+        public IReadOnlyList<GridPosition> ClearCenterAreaForRevive(int startRow, int endRow, int startCol, int endCol)
+        {
+            var cleared = new List<GridPosition>();
+            for (int r = Math.Max(0, startRow); r <= Math.Min(Size - 1, endRow); r++)
+            {
+                for (int c = Math.Max(0, startCol); c <= Math.Min(Size - 1, endCol); c++)
+                {
+                    if (_cells[r, c] != 0 && _gems[r, c] == 0)
+                    {
+                        _cells[r, c] = 0;
+                        cleared.Add(new GridPosition(r, c));
+                    }
+                }
+            }
+
+            return cleared;
+        }
     }
 }

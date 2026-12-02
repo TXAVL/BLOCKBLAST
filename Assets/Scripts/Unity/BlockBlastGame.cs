@@ -12,6 +12,7 @@ namespace BlockBlast.Unity
         private ProceduralAudioService _audio;
         private HapticService _haptics;
         private VoiceAnnouncerService _voice;
+        private AdMobService _adMob;
 
         private Canvas _canvas;
         private Image _backgroundImage;
@@ -38,6 +39,8 @@ namespace BlockBlast.Unity
             _audio.Initialize();
             _haptics = new HapticService();
             _voice = new VoiceAnnouncerService();
+            _adMob = gameObject.AddComponent<AdMobService>();
+            _adMob.Initialize();
 
             int savedHighScore = SaveService.LoadHighScore();
             _unlockedLevel = SaveService.LoadUnlockedLevel(LevelCatalog.TotalLevels);
@@ -135,8 +138,8 @@ namespace BlockBlast.Unity
             var boardSlotGo = new GameObject("BoardRegion", typeof(RectTransform));
             boardSlotGo.transform.SetParent(_safeAreaRoot, false);
             var boardSlotRt = boardSlotGo.GetComponent<RectTransform>();
-            boardSlotRt.anchorMin = new Vector2(0.04f, 0.27f);
-            boardSlotRt.anchorMax = new Vector2(0.96f, 0.80f);
+            boardSlotRt.anchorMin = new Vector2(0.04f, 0.30f);
+            boardSlotRt.anchorMax = new Vector2(0.96f, 0.81f);
             boardSlotRt.offsetMin = Vector2.zero;
             boardSlotRt.offsetMax = Vector2.zero;
 
@@ -151,11 +154,12 @@ namespace BlockBlast.Unity
             _boardView = boardGo.GetComponent<BoardView>();
             _boardView.Initialize(_engine.Board.Size, _sprites, font);
 
+            // Bottom strip (0.00..0.08) reserved for AdMob Adaptive Banner so fingers never mis-tap ads
             var trayPanelGo = new GameObject("TrayRegion", typeof(RectTransform), typeof(Image));
             trayPanelGo.transform.SetParent(_safeAreaRoot, false);
             var trayPanelRt = trayPanelGo.GetComponent<RectTransform>();
-            trayPanelRt.anchorMin = new Vector2(0.04f, 0.03f);
-            trayPanelRt.anchorMax = new Vector2(0.96f, 0.24f);
+            trayPanelRt.anchorMin = new Vector2(0.04f, 0.09f);
+            trayPanelRt.anchorMax = new Vector2(0.96f, 0.28f);
             trayPanelRt.offsetMin = Vector2.zero;
             trayPanelRt.offsetMax = Vector2.zero;
 
@@ -209,6 +213,7 @@ namespace BlockBlast.Unity
                 _sprites,
                 font,
                 RestartGame,
+                HandleReviveRequested,
                 SelectClassicMode,
                 SelectAdventureLevel,
                 ProceedToNextLevel,
@@ -425,8 +430,34 @@ namespace BlockBlast.Unity
             RefreshAllViews();
         }
 
+        private void HandleReviveRequested()
+        {
+            if (!_engine.CanRevive || _adMob == null)
+            {
+                return;
+            }
+
+            _adMob.ShowRewardedRevive(
+                onRewardEarned: () =>
+                {
+                    var cleared = _engine.ReviveFromGameOver();
+                    RefreshAllViews();
+                    _audio?.PlayVictory();
+                    _haptics?.VictoryPulse();
+                    _boardView.PlayPlacementFeedback(null, cleared, BlockPalette.AccentGold, 0, 2);
+                    _hudView.ShowHypeCallout("REVIVED!", "KEEP GOING!", BlockPalette.AccentGold);
+                    _voice?.Speak("Back in action!", 1.10f, 1.05f);
+                },
+                onFailedOrClosed: () =>
+                {
+                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                });
+        }
+
         private void ProceedToNextLevel()
         {
+            _adMob?.NotifyRoundEndedAndMaybeShowInterstitial();
+
             if (_engine.CurrentLevel != null && _engine.CurrentLevel.LevelNumber < LevelCatalog.TotalLevels)
             {
                 _engine.StartAdventureLevel(_engine.CurrentLevel.LevelNumber + 1);
@@ -441,6 +472,11 @@ namespace BlockBlast.Unity
 
         private void RestartGame()
         {
+            if (_engine.IsGameOver || _engine.IsLevelCompleted)
+            {
+                _adMob?.NotifyRoundEndedAndMaybeShowInterstitial();
+            }
+
             _engine.StartNewGame();
             RefreshAllViews();
         }
@@ -461,7 +497,8 @@ namespace BlockBlast.Unity
                 _hudView.SetVictoryVisible(false, null, 0, false);
             }
 
-            _hudView.SetGameOverVisible(_engine.IsGameOver, _engine.Scoring.Score, _engine.Scoring.HighScore);
+            bool canRevive = _engine.CanRevive && (_adMob == null || _adMob.IsRewardedReady);
+            _hudView.SetGameOverVisible(_engine.IsGameOver, _engine.Scoring.Score, _engine.Scoring.HighScore, canRevive);
             _hudView.RefreshLevelSelect(
                 _unlockedLevel,
                 _engine.CurrentMode,

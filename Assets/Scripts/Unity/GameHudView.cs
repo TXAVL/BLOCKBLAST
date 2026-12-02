@@ -23,6 +23,7 @@ namespace BlockBlast.Unity
         private GameObject _gameOverPanel;
         private Text _gameOverScoreText;
         private Text _gameOverBestText;
+        private GameObject _reviveButtonObj;
 
         private GameObject _victoryPanel;
         private Text _victoryTitleText;
@@ -56,6 +57,7 @@ namespace BlockBlast.Unity
             ProceduralSpriteFactory sprites,
             Font font,
             Action onRestartClicked,
+            Action onReviveClicked,
             Action onSelectClassicClicked,
             Action<int> onSelectLevelClicked,
             Action onNextLevelClicked,
@@ -78,6 +80,7 @@ namespace BlockBlast.Unity
                 sprites,
                 font,
                 () => { onUiClick?.Invoke(); onRestartClicked?.Invoke(); },
+                () => { onUiClick?.Invoke(); onReviveClicked?.Invoke(); },
                 () => { onUiClick?.Invoke(); SetLevelSelectVisible(true); });
 
             BuildVictoryOverlay(
@@ -203,7 +206,7 @@ namespace BlockBlast.Unity
             SetSettingsVisible(false);
         }
 
-        public void SetGameOverVisible(bool visible, int finalScore, int bestScore)
+        public void SetGameOverVisible(bool visible, int finalScore, int bestScore, bool canRevive)
         {
             if (_gameOverPanel == null) return;
             _gameOverPanel.SetActive(visible);
@@ -211,6 +214,10 @@ namespace BlockBlast.Unity
             {
                 _gameOverScoreText.text = "SCORE  " + finalScore;
                 _gameOverBestText.text = "BEST  " + bestScore;
+                if (_reviveButtonObj != null)
+                {
+                    _reviveButtonObj.SetActive(canRevive);
+                }
             }
         }
 
@@ -337,20 +344,25 @@ namespace BlockBlast.Unity
             ProceduralSpriteFactory sprites,
             Font font,
             Action onRestartClicked,
+            Action onReviveClicked,
             Action onLevelsClicked)
         {
             _gameOverPanel = CreateOverlayBackdrop(parent, "GameOverOverlay");
-            var modal = CreateCard(_gameOverPanel.GetComponent<RectTransform>(), "Modal", sprites, new Vector2(0.10f, 0.28f), new Vector2(0.90f, 0.72f));
+            var modal = CreateCard(_gameOverPanel.GetComponent<RectTransform>(), "Modal", sprites, new Vector2(0.09f, 0.22f), new Vector2(0.91f, 0.78f));
 
-            CreateLabel(modal, "GAME OVER", font, 54, BlockPalette.TextPrimary, new Vector2(0.05f, 0.70f), new Vector2(0.95f, 0.92f));
-            _gameOverScoreText = CreateLabel(modal, "SCORE  0", font, 38, BlockPalette.AccentCyan, new Vector2(0.05f, 0.52f), new Vector2(0.95f, 0.68f));
-            _gameOverBestText = CreateLabel(modal, "BEST  0", font, 32, BlockPalette.AccentGold, new Vector2(0.05f, 0.38f), new Vector2(0.95f, 0.52f));
+            CreateLabel(modal, "GAME OVER", font, 52, BlockPalette.TextPrimary, new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.94f));
+            _gameOverScoreText = CreateLabel(modal, "SCORE  0", font, 38, BlockPalette.AccentCyan, new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.76f));
+            _gameOverBestText = CreateLabel(modal, "BEST  0", font, 32, BlockPalette.AccentGold, new Vector2(0.05f, 0.50f), new Vector2(0.95f, 0.62f));
+
+            Button reviveBtn = CreateActionButton(modal, "REVIVE (WATCH AD)", sprites, font, BlockPalette.AccentGold, BlockPalette.Background,
+                new Vector2(0.12f, 0.34f), new Vector2(0.88f, 0.47f), () => onReviveClicked?.Invoke());
+            _reviveButtonObj = reviveBtn.gameObject;
 
             CreateActionButton(modal, "RETRY", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
-                new Vector2(0.14f, 0.20f), new Vector2(0.86f, 0.34f), () => onRestartClicked?.Invoke());
+                new Vector2(0.12f, 0.19f), new Vector2(0.88f, 0.31f), () => onRestartClicked?.Invoke());
 
             CreateActionButton(modal, "MODES / LEVELS", sprites, font, BlockPalette.EmptyCell, BlockPalette.TextPrimary,
-                new Vector2(0.14f, 0.05f), new Vector2(0.86f, 0.17f), () =>
+                new Vector2(0.12f, 0.05f), new Vector2(0.88f, 0.16f), () =>
                 {
                     _gameOverPanel.SetActive(false);
                     onLevelsClicked?.Invoke();
