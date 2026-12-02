@@ -24,8 +24,15 @@ namespace BlockBlast.Unity
         private Rect _lastSafeArea;
         private int _unlockedLevel;
 
+        // Drag preview cache (prevents per-pixel 60-120Hz Board rebuilds & GC spikes)
+        private int _lastPreviewSlot = -1;
+        private int _lastPreviewRow = int.MinValue;
+        private int _lastPreviewCol = int.MinValue;
+        private string _lastAdMobDiagnostic = string.Empty;
+
         private void Awake()
         {
+            QualitySettings.vSyncCount = 0;
             Application.targetFrameRate = 60;
             Screen.sleepTimeout = SleepTimeout.NeverSleep;
 
@@ -60,7 +67,12 @@ namespace BlockBlast.Unity
 
             if (_hudView != null && _adMob != null)
             {
-                _hudView.UpdateAdMobDiagnostic(_adMob.DiagnosticSummary);
+                string currentDiag = _adMob.DiagnosticSummary;
+                if (currentDiag != _lastAdMobDiagnostic)
+                {
+                    _lastAdMobDiagnostic = currentDiag;
+                    _hudView.UpdateAdMobDiagnostic(currentDiag);
+                }
             }
 
             if (Input.GetKeyDown(KeyCode.Escape))
@@ -126,6 +138,7 @@ namespace BlockBlast.Unity
             StretchFull(bgGo.GetComponent<RectTransform>());
             _backgroundImage = bgGo.GetComponent<Image>();
             _backgroundImage.color = BlockPalette.Background;
+            _backgroundImage.raycastTarget = false;
 
             var safeGo = new GameObject("SafeAreaRoot", typeof(RectTransform));
             safeGo.transform.SetParent(canvasGo.transform, false);
@@ -190,8 +203,10 @@ namespace BlockBlast.Unity
             _trayPanelImage.sprite = _sprites.RoundedPanelSprite;
             _trayPanelImage.type = Image.Type.Sliced;
             _trayPanelImage.color = BlockPalette.TrayPanel;
+            _trayPanelImage.raycastTarget = false;
 
-            var dragLayerGo = new GameObject("DragLayer", typeof(RectTransform));
+            // Nested Canvas on DragLayer isolates dragging mesh rebuilds from the rest of the UI
+            var dragLayerGo = new GameObject("DragLayer", typeof(RectTransform), typeof(Canvas));
             dragLayerGo.transform.SetParent(canvasGo.transform, false);
             var dragLayerRt = dragLayerGo.GetComponent<RectTransform>();
             StretchFull(dragLayerRt);
@@ -282,6 +297,7 @@ namespace BlockBlast.Unity
 
         private void HandlePieceGrabbed(TrayPieceView pieceView)
         {
+            ResetDragPreviewCache();
             _audio?.PlayPickup();
             _haptics?.LightTap();
         }
@@ -291,17 +307,28 @@ namespace BlockBlast.Unity
             Camera uiCam = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
             if (_boardView.TryGetAnchorCell(liftedScreenPos, pieceView.Shape, uiCam, out int row, out int col))
             {
+                if (_lastPreviewSlot == pieceView.SlotIndex && _lastPreviewRow == row && _lastPreviewCol == col)
+                {
+                    return;
+                }
+
+                _lastPreviewSlot = pieceView.SlotIndex;
+                _lastPreviewRow = row;
+                _lastPreviewCol = col;
+
                 PlacementPreview preview = _engine.PreviewPlacement(pieceView.SlotIndex, row, col);
                 _boardView.RenderPreview(_engine.Board, pieceView.Shape, preview);
             }
-            else
+            else if (_lastPreviewSlot != -1)
             {
+                ResetDragPreviewCache();
                 _boardView.RenderBoard(_engine.Board);
             }
         }
 
         private void HandlePieceReleased(TrayPieceView pieceView, Vector2 liftedScreenPos)
         {
+            ResetDragPreviewCache();
             Camera uiCam = _canvas.renderMode == RenderMode.ScreenSpaceOverlay ? null : _canvas.worldCamera;
             if (_boardView.TryGetAnchorCell(liftedScreenPos, pieceView.Shape, uiCam, out int row, out int col) &&
                 _engine.TryPlaceTrayPiece(pieceView.SlotIndex, row, col, out PlacementResult result))
@@ -425,7 +452,15 @@ namespace BlockBlast.Unity
 
         private void HandlePieceCancelled(TrayPieceView pieceView)
         {
+            ResetDragPreviewCache();
             _boardView.RenderBoard(_engine.Board);
+        }
+
+        private void ResetDragPreviewCache()
+        {
+            _lastPreviewSlot = -1;
+            _lastPreviewRow = int.MinValue;
+            _lastPreviewCol = int.MinValue;
         }
 
         private void HandleSettingsChanged()

@@ -8,6 +8,21 @@ namespace BlockBlast.Unity
 {
     public sealed class BoardView : MonoBehaviour
     {
+        private const int ShardPoolSize = 24;
+
+        private struct PooledShard
+        {
+            public GameObject Go;
+            public RectTransform Rect;
+            public Image Image;
+            public Vector2 Velocity;
+            public float Spin;
+            public float Elapsed;
+            public float Duration;
+            public Color BaseColor;
+            public bool Active;
+        }
+
         private int _boardSize;
         private ProceduralSpriteFactory _sprites;
         private Font _font;
@@ -20,6 +35,17 @@ namespace BlockBlast.Unity
         private float _cellSpacing = 6f;
         private float _padding = 12f;
         private Coroutine _shakeRoutine;
+
+        private readonly PooledShard[] _shards = new PooledShard[ShardPoolSize];
+        private int _activeShardCount;
+
+        private GameObject _floatingScoreGo;
+        private RectTransform _floatingScoreRt;
+        private Text _floatingScoreText;
+        private Vector2 _floatingScoreOrigin;
+        private Color _floatingScoreColor;
+        private float _floatingScoreElapsed;
+        private bool _floatingScoreActive;
 
         public RectTransform GridContainer => _gridContainer;
 
@@ -36,6 +62,7 @@ namespace BlockBlast.Unity
             _frameImage.sprite = sprites.RoundedPanelSprite;
             _frameImage.type = Image.Type.Sliced;
             _frameImage.color = BlockPalette.BoardFrame;
+            _frameImage.raycastTarget = false;
 
             var gridGo = new GameObject("GridContainer", typeof(RectTransform));
             gridGo.transform.SetParent(transform, false);
@@ -78,8 +105,8 @@ namespace BlockBlast.Unity
                 }
             }
 
-            // Dedicated FX overlay above cells for shatter shards & floating score popups
-            var fxGo = new GameObject("BoardFxLayer", typeof(RectTransform));
+            // Nested Canvas isolates FX mesh rebuilds from the 64 static board cells
+            var fxGo = new GameObject("BoardFxLayer", typeof(RectTransform), typeof(Canvas));
             fxGo.transform.SetParent(_gridContainer, false);
             _fxLayer = fxGo.GetComponent<RectTransform>();
             _fxLayer.anchorMin = Vector2.zero;
@@ -87,7 +114,106 @@ namespace BlockBlast.Unity
             _fxLayer.offsetMin = Vector2.zero;
             _fxLayer.offsetMax = Vector2.zero;
 
+            InitializeFxPools();
             LayoutCells();
+        }
+
+        private void InitializeFxPools()
+        {
+            for (int i = 0; i < ShardPoolSize; i++)
+            {
+                var go = new GameObject("Shard_" + i, typeof(RectTransform), typeof(Image));
+                go.transform.SetParent(_fxLayer, false);
+
+                var rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+
+                var img = go.GetComponent<Image>();
+                img.sprite = _sprites.BlockTileSprite;
+                img.raycastTarget = false;
+                go.SetActive(false);
+
+                _shards[i] = new PooledShard
+                {
+                    Go = go,
+                    Rect = rt,
+                    Image = img,
+                    Active = false
+                };
+            }
+
+            _floatingScoreGo = new GameObject("FloatingScore", typeof(RectTransform), typeof(Text));
+            _floatingScoreGo.transform.SetParent(_fxLayer, false);
+            _floatingScoreRt = _floatingScoreGo.GetComponent<RectTransform>();
+            _floatingScoreRt.anchorMin = new Vector2(0.5f, 0.5f);
+            _floatingScoreRt.anchorMax = new Vector2(0.5f, 0.5f);
+            _floatingScoreRt.pivot = new Vector2(0.5f, 0.5f);
+            _floatingScoreRt.sizeDelta = new Vector2(300f, 90f);
+
+            _floatingScoreText = _floatingScoreGo.GetComponent<Text>();
+            _floatingScoreText.font = _font;
+            _floatingScoreText.fontSize = 54;
+            _floatingScoreText.fontStyle = FontStyle.Bold;
+            _floatingScoreText.alignment = TextAnchor.MiddleCenter;
+            _floatingScoreText.raycastTarget = false;
+            _floatingScoreGo.SetActive(false);
+        }
+
+        private void Update()
+        {
+            float dt = Time.deltaTime;
+
+            if (_activeShardCount > 0)
+            {
+                for (int i = 0; i < ShardPoolSize; i++)
+                {
+                    if (!_shards[i].Active) continue;
+
+                    _shards[i].Elapsed += dt;
+                    float t = _shards[i].Elapsed / _shards[i].Duration;
+                    if (t >= 1f)
+                    {
+                        _shards[i].Active = false;
+                        _shards[i].Go.SetActive(false);
+                        _activeShardCount--;
+                        continue;
+                    }
+
+                    _shards[i].Velocity.y -= 1300f * dt;
+                    _shards[i].Rect.anchoredPosition += _shards[i].Velocity * dt;
+                    _shards[i].Rect.Rotate(0f, 0f, _shards[i].Spin * dt);
+                    _shards[i].Rect.localScale = Vector3.one * (1f - t * 0.75f);
+
+                    Color c = _shards[i].BaseColor;
+                    c.a = 1f - t;
+                    _shards[i].Image.color = c;
+                }
+            }
+
+            if (_floatingScoreActive)
+            {
+                _floatingScoreElapsed += dt;
+                float t = _floatingScoreElapsed / 0.72f;
+                if (t >= 1f)
+                {
+                    _floatingScoreActive = false;
+                    _floatingScoreGo.SetActive(false);
+                }
+                else
+                {
+                    _floatingScoreRt.anchoredPosition = _floatingScoreOrigin + new Vector2(0f, Mathf.Lerp(0f, 130f, t));
+                    float scale = t < 0.2f
+                        ? Mathf.Lerp(0.6f, 1.18f, t / 0.2f)
+                        : Mathf.Lerp(1.18f, 0.95f, (t - 0.2f) / 0.8f);
+                    _floatingScoreRt.localScale = Vector3.one * scale;
+
+                    Color c = _floatingScoreColor;
+                    c.a = t < 0.55f ? 1f : Mathf.Lerp(1f, 0f, (t - 0.55f) / 0.45f);
+                    _floatingScoreText.color = c;
+                }
+            }
         }
 
         public void ApplyTheme()
@@ -108,16 +234,10 @@ namespace BlockBlast.Unity
 
         public void LayoutCells()
         {
-            if (_gridContainer == null || _boardSize <= 0)
-            {
-                return;
-            }
+            if (_gridContainer == null || _boardSize <= 0) return;
 
             Rect rect = _gridContainer.rect;
-            if (rect.width <= 0f || rect.height <= 0f)
-            {
-                return;
-            }
+            if (rect.width <= 0f || rect.height <= 0f) return;
 
             float boardSpan = Mathf.Min(rect.width, rect.height);
             float cellSize = (boardSpan - _cellSpacing * (_boardSize - 1)) / _boardSize;
@@ -143,17 +263,11 @@ namespace BlockBlast.Unity
 
         public float GetCellSizeInCanvasUnits()
         {
-            if (_gridContainer == null || _boardSize <= 0)
-            {
-                return 80f;
-            }
+            if (_gridContainer == null || _boardSize <= 0) return 80f;
 
             Rect rect = _gridContainer.rect;
             float boardSpan = Mathf.Min(rect.width, rect.height);
-            if (boardSpan <= 0f)
-            {
-                return 80f;
-            }
+            if (boardSpan <= 0f) return 80f;
 
             return (boardSpan - _cellSpacing * (_boardSize - 1)) / _boardSize;
         }
@@ -170,10 +284,7 @@ namespace BlockBlast.Unity
             anchorRow = -1;
             anchorCol = -1;
 
-            if (_gridContainer == null || shape == null)
-            {
-                return false;
-            }
+            if (_gridContainer == null || shape == null) return false;
 
             if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(
                     _gridContainer,
@@ -186,10 +297,7 @@ namespace BlockBlast.Unity
 
             Rect rect = _gridContainer.rect;
             float boardSpan = Mathf.Min(rect.width, rect.height);
-            if (boardSpan <= 0f)
-            {
-                return false;
-            }
+            if (boardSpan <= 0f) return false;
 
             float cellSize = (boardSpan - _cellSpacing * (_boardSize - 1)) / _boardSize;
             float step = cellSize + _cellSpacing;
@@ -225,10 +333,7 @@ namespace BlockBlast.Unity
         public void RenderPreview(BoardGrid board, BlockShape shape, PlacementPreview preview)
         {
             RenderBoard(board);
-            if (!preview.IsValid || shape == null)
-            {
-                return;
-            }
+            if (!preview.IsValid || shape == null) return;
 
             Color pieceColor = BlockPalette.GetBlockColor(shape.ColorId);
             Color ghostColor = Color.Lerp(BlockPalette.EmptyCell, pieceColor, 0.48f);
@@ -278,7 +383,7 @@ namespace BlockBlast.Unity
             if (clearedCells != null && clearedCells.Count > 0)
             {
                 StartCoroutine(FlashClearedCellsCoroutine(clearedCells, burstAccent, 0.24f));
-                SpawnShatterBurst(clearedCells, burstAccent);
+                SpawnPooledShatterBurst(clearedCells, burstAccent);
 
                 if (scoreAdded > 0)
                 {
@@ -288,126 +393,72 @@ namespace BlockBlast.Unity
                         avgPos += _cellRects[clearedCells[i].Row, clearedCells[i].Col].anchoredPosition;
                     }
                     avgPos /= clearedCells.Count;
-                    StartCoroutine(FloatingScoreCoroutine(avgPos, "+" + scoreAdded, burstAccent));
+                    TriggerFloatingScore(avgPos, "+" + scoreAdded, burstAccent);
                 }
 
                 if (SettingsService.ScreenShakeEnabled && shakeLevel > 0)
                 {
                     if (_shakeRoutine != null) StopCoroutine(_shakeRoutine);
-                    float magnitude = Mathf.Clamp(6f + shakeLevel * 4.5f, 6f, 24f);
-                    _shakeRoutine = StartCoroutine(BoardShakeCoroutine(magnitude, 0.18f));
+                    float magnitude = Mathf.Clamp(6f + shakeLevel * 4.5f, 6f, 22f);
+                    _shakeRoutine = StartCoroutine(BoardShakeCoroutine(magnitude, 0.16f));
                 }
             }
         }
 
-        private void SpawnShatterBurst(IReadOnlyList<GridPosition> clearedCells, Color burstColor)
+        private void SpawnPooledShatterBurst(IReadOnlyList<GridPosition> clearedCells, Color burstColor)
         {
-            if (_fxLayer == null || _sprites == null)
-            {
-                return;
-            }
-
-            // Cap total shards for silky 60 FPS on mid-range Android devices
-            int shardsPerCell = clearedCells.Count > 12 ? 2 : 3;
             float cellSize = GetCellSizeInCanvasUnits();
+            int poolCursor = 0;
+            int step = clearedCells.Count > ShardPoolSize ? 2 : 1;
 
-            for (int i = 0; i < clearedCells.Count; i++)
+            for (int i = 0; i < clearedCells.Count && poolCursor < ShardPoolSize; i += step)
             {
                 Vector2 origin = _cellRects[clearedCells[i].Row, clearedCells[i].Col].anchoredPosition;
-                for (int s = 0; s < shardsPerCell; s++)
+                int perCell = clearedCells.Count <= 8 ? 2 : 1;
+
+                for (int s = 0; s < perCell && poolCursor < ShardPoolSize; s++)
                 {
-                    StartCoroutine(ShatterShardCoroutine(origin, cellSize * Random.Range(0.24f, 0.42f), burstColor));
+                    while (poolCursor < ShardPoolSize && _shards[poolCursor].Active)
+                    {
+                        poolCursor++;
+                    }
+                    if (poolCursor >= ShardPoolSize) break;
+
+                    float angle = Random.Range(0f, Mathf.PI * 2f);
+                    float speed = Random.Range(220f, 520f);
+                    float shardSize = cellSize * Random.Range(0.24f, 0.40f);
+                    Color c = Color.Lerp(burstColor, Color.white, Random.Range(0.15f, 0.50f));
+
+                    _shards[poolCursor].Rect.sizeDelta = new Vector2(shardSize, shardSize);
+                    _shards[poolCursor].Rect.anchoredPosition = origin;
+                    _shards[poolCursor].Rect.localRotation = Quaternion.identity;
+                    _shards[poolCursor].Rect.localScale = Vector3.one;
+                    _shards[poolCursor].Image.color = c;
+                    _shards[poolCursor].BaseColor = c;
+                    _shards[poolCursor].Velocity = new Vector2(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed + 130f);
+                    _shards[poolCursor].Spin = Random.Range(-380f, 380f);
+                    _shards[poolCursor].Elapsed = 0f;
+                    _shards[poolCursor].Duration = Random.Range(0.30f, 0.48f);
+                    _shards[poolCursor].Active = true;
+                    _shards[poolCursor].Go.SetActive(true);
+                    _activeShardCount++;
+                    poolCursor++;
                 }
             }
         }
 
-        private IEnumerator ShatterShardCoroutine(Vector2 origin, float size, Color color)
+        private void TriggerFloatingScore(Vector2 origin, string text, Color accent)
         {
-            var go = new GameObject("Shard", typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(_fxLayer, false);
-
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(size, size);
-            rt.anchoredPosition = origin;
-
-            var img = go.GetComponent<Image>();
-            img.sprite = _sprites.BlockTileSprite;
-            img.color = Color.Lerp(color, Color.white, Random.Range(0.15f, 0.55f));
-            img.raycastTarget = false;
-
-            float angle = Random.Range(0f, Mathf.PI * 2f);
-            float speed = Random.Range(240f, 560f);
-            Vector2 velocity = new Vector2(Mathf.Cos(angle) * speed, Mathf.Sin(angle) * speed + 140f);
-            float spin = Random.Range(-420f, 420f);
-            float duration = Random.Range(0.32f, 0.52f);
-            float elapsed = 0f;
-
-            while (elapsed < duration)
-            {
-                float dt = Time.deltaTime;
-                elapsed += dt;
-                float t = Mathf.Clamp01(elapsed / duration);
-
-                velocity.y -= 1300f * dt;
-                rt.anchoredPosition += velocity * dt;
-                rt.Rotate(0f, 0f, spin * dt);
-                rt.localScale = Vector3.one * (1f - t * 0.75f);
-
-                Color c = img.color;
-                c.a = 1f - t;
-                img.color = c;
-                yield return null;
-            }
-
-            Destroy(go);
-        }
-
-        private IEnumerator FloatingScoreCoroutine(Vector2 origin, string text, Color accent)
-        {
-            if (_fxLayer == null || _font == null)
-            {
-                yield break;
-            }
-
-            var go = new GameObject("FloatingScore", typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(_fxLayer, false);
-
-            var rt = go.GetComponent<RectTransform>();
-            rt.anchorMin = new Vector2(0.5f, 0.5f);
-            rt.anchorMax = new Vector2(0.5f, 0.5f);
-            rt.pivot = new Vector2(0.5f, 0.5f);
-            rt.sizeDelta = new Vector2(300f, 90f);
-            rt.anchoredPosition = origin;
-
-            var label = go.GetComponent<Text>();
-            label.font = _font;
-            label.text = text;
-            label.fontSize = 54;
-            label.fontStyle = FontStyle.Bold;
-            label.alignment = TextAnchor.MiddleCenter;
-            label.color = Color.Lerp(accent, Color.white, 0.45f);
-            label.raycastTarget = false;
-
-            float duration = 0.72f;
-            float elapsed = 0f;
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                rt.anchoredPosition = origin + new Vector2(0f, Mathf.Lerp(0f, 130f, t));
-                float scale = t < 0.2f ? Mathf.Lerp(0.6f, 1.18f, t / 0.2f) : Mathf.Lerp(1.18f, 0.95f, (t - 0.2f) / 0.8f);
-                rt.localScale = Vector3.one * scale;
-
-                Color c = label.color;
-                c.a = t < 0.55f ? 1f : Mathf.Lerp(1f, 0f, (t - 0.55f) / 0.45f);
-                label.color = c;
-                yield return null;
-            }
-
-            Destroy(go);
+            if (_floatingScoreGo == null) return;
+            _floatingScoreOrigin = origin;
+            _floatingScoreColor = Color.Lerp(accent, Color.white, 0.45f);
+            _floatingScoreText.text = text;
+            _floatingScoreText.color = _floatingScoreColor;
+            _floatingScoreRt.anchoredPosition = origin;
+            _floatingScoreRt.localScale = Vector3.one;
+            _floatingScoreElapsed = 0f;
+            _floatingScoreActive = true;
+            _floatingScoreGo.SetActive(true);
         }
 
         private IEnumerator BoardShakeCoroutine(float magnitude, float duration)
@@ -463,7 +514,7 @@ namespace BlockBlast.Unity
                 elapsed += Time.deltaTime;
                 float t = Mathf.Clamp01(elapsed / duration);
                 Color c = Color.Lerp(flashStart, BlockPalette.EmptyCell, t);
-                float scale = Mathf.Lerp(1.18f, 1.0f, t);
+                float scale = Mathf.Lerp(1.16f, 1.0f, t);
 
                 for (int i = 0; i < cells.Count; i++)
                 {

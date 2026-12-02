@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using BlockBlast.Core;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -12,6 +11,7 @@ namespace BlockBlast.Unity
         private const float TrayCellSize = 38f;
         private const float TrayCellSpacing = 4f;
         private const float FingerLiftCanvasUnits = 160f;
+        private const int MaxBlockPoolSize = 9; // Largest piece is 3x3 = 9 cells
 
         public int SlotIndex { get; private set; }
         public BlockShape Shape { get; private set; }
@@ -27,10 +27,12 @@ namespace BlockBlast.Unity
         private Action<TrayPieceView, Vector2> _onDragReleased;
         private Action<TrayPieceView> _onDragCancelled;
 
-        private readonly List<Image> _blockImages = new List<Image>();
+        private readonly Image[] _blockPool = new Image[MaxBlockPoolSize];
+        private readonly RectTransform[] _blockRectPool = new RectTransform[MaxBlockPoolSize];
         private bool _isDragging;
         private bool _isInteractable = true;
         private int _activePointerId = int.MinValue;
+        private float _cachedBoardCellSize = 80f;
 
         public void Initialize(
             int slotIndex,
@@ -67,6 +69,26 @@ namespace BlockBlast.Unity
             _pieceContainer.anchorMax = new Vector2(0.5f, 0.5f);
             _pieceContainer.pivot = new Vector2(0.5f, 0.5f);
             _pieceContainer.anchoredPosition = Vector2.zero;
+
+            // Pre-allocate 9 reusable block tiles (zero Instantiate/Destroy during gameplay)
+            for (int i = 0; i < MaxBlockPoolSize; i++)
+            {
+                var go = new GameObject("Block_" + i, typeof(RectTransform), typeof(Image));
+                go.transform.SetParent(_pieceContainer, false);
+
+                var rt = go.GetComponent<RectTransform>();
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.pivot = new Vector2(0.5f, 0.5f);
+
+                var img = go.GetComponent<Image>();
+                img.sprite = _sprites.BlockTileSprite;
+                img.raycastTarget = false;
+
+                go.SetActive(false);
+                _blockPool[i] = img;
+                _blockRectPool[i] = rt;
+            }
         }
 
         public void SetShape(BlockShape shape, bool canBePlaced)
@@ -74,7 +96,7 @@ namespace BlockBlast.Unity
             CancelDragIfActive();
             Shape = shape;
             _isInteractable = shape != null && canBePlaced;
-            RebuildVisuals(TrayCellSize, TrayCellSpacing, canBePlaced ? 1f : 0.35f);
+            LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, canBePlaced ? 1f : 0.35f);
         }
 
         public void UpdatePlaceableState(bool canBePlaced)
@@ -84,9 +106,10 @@ namespace BlockBlast.Unity
             {
                 Color baseColor = BlockPalette.GetBlockColor(Shape.ColorId);
                 baseColor.a = canBePlaced ? 1f : 0.35f;
-                for (int i = 0; i < _blockImages.Count; i++)
+                int count = Mathf.Min(Shape.Cells.Count, MaxBlockPoolSize);
+                for (int i = 0; i < count; i++)
                 {
-                    _blockImages[i].color = baseColor;
+                    _blockPool[i].color = baseColor;
                 }
             }
         }
@@ -101,10 +124,9 @@ namespace BlockBlast.Unity
             _isDragging = true;
             _activePointerId = eventData.pointerId;
 
-            // Resize piece to exact board cell size and move to top drag layer
-            float boardCellSize = _getBoardCellSize != null ? _getBoardCellSize() : 80f;
+            _cachedBoardCellSize = _getBoardCellSize != null ? _getBoardCellSize() : 80f;
             float boardSpacing = _getBoardCellSpacing != null ? _getBoardCellSpacing() : 6f;
-            RebuildVisuals(boardCellSize, boardSpacing, 0.96f);
+            LayoutPooledVisuals(_cachedBoardCellSize, boardSpacing, 0.96f);
 
             _pieceContainer.SetParent(_dragLayer, false);
             _onDragStarted?.Invoke(this);
@@ -162,7 +184,7 @@ namespace BlockBlast.Unity
                 _pieceContainer.anchoredPosition = Vector2.zero;
                 if (Shape != null)
                 {
-                    RebuildVisuals(TrayCellSize, TrayCellSpacing, _isInteractable ? 1f : 0.35f);
+                    LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, _isInteractable ? 1f : 0.35f);
                 }
             }
         }
@@ -176,12 +198,10 @@ namespace BlockBlast.Unity
                     cam,
                     out Vector2 localPoint))
             {
-                // Lift piece above finger on touch screens
                 float lift = FingerLiftCanvasUnits;
                 if (Shape != null)
                 {
-                    float boardCellSize = _getBoardCellSize != null ? _getBoardCellSize() : 80f;
-                    lift = Mathf.Max(FingerLiftCanvasUnits, Shape.Height * boardCellSize * 0.55f + 60f);
+                    lift = Mathf.Max(FingerLiftCanvasUnits, Shape.Height * _cachedBoardCellSize * 0.55f + 60f);
                 }
 
                 _pieceContainer.anchoredPosition = localPoint + new Vector2(0f, lift);
@@ -196,23 +216,20 @@ namespace BlockBlast.Unity
             return RectTransformUtility.WorldToScreenPoint(uiCam, _pieceContainer.position);
         }
 
-        private void RebuildVisuals(float cellSize, float spacing, float alpha)
+        private void LayoutPooledVisuals(float cellSize, float spacing, float alpha)
         {
-            for (int i = 0; i < _blockImages.Count; i++)
-            {
-                if (_blockImages[i] != null)
-                {
-                    Destroy(_blockImages[i].gameObject);
-                }
-            }
-            _blockImages.Clear();
-
             if (Shape == null)
             {
+                for (int i = 0; i < MaxBlockPoolSize; i++)
+                {
+                    if (_blockPool[i] != null && _blockPool[i].gameObject.activeSelf)
+                    {
+                        _blockPool[i].gameObject.SetActive(false);
+                    }
+                }
                 return;
             }
 
-            // Fit large pieces (e.g. 5x1 or 3x3) cleanly inside tray slot when not dragging
             float effectiveCell = cellSize;
             float effectiveSpacing = spacing;
             if (!_isDragging)
@@ -233,27 +250,30 @@ namespace BlockBlast.Unity
             Color color = BlockPalette.GetBlockColor(Shape.ColorId);
             color.a = alpha;
 
-            for (int i = 0; i < Shape.Cells.Count; i++)
+            int activeCount = Mathf.Min(Shape.Cells.Count, MaxBlockPoolSize);
+            for (int i = 0; i < MaxBlockPoolSize; i++)
             {
-                GridPosition cell = Shape.Cells[i];
-                var go = new GameObject("Block_" + i, typeof(RectTransform), typeof(Image));
-                go.transform.SetParent(_pieceContainer, false);
+                if (i < activeCount)
+                {
+                    GridPosition cell = Shape.Cells[i];
+                    RectTransform rt = _blockRectPool[i];
+                    Image img = _blockPool[i];
 
-                var rt = go.GetComponent<RectTransform>();
-                rt.anchorMin = new Vector2(0.5f, 0.5f);
-                rt.anchorMax = new Vector2(0.5f, 0.5f);
-                rt.pivot = new Vector2(0.5f, 0.5f);
-                rt.sizeDelta = new Vector2(effectiveCell, effectiveCell);
-                rt.anchoredPosition = new Vector2(
-                    startX + cell.Col * (effectiveCell + effectiveSpacing),
-                    startY - cell.Row * (effectiveCell + effectiveSpacing));
+                    if (!img.gameObject.activeSelf)
+                    {
+                        img.gameObject.SetActive(true);
+                    }
 
-                var img = go.GetComponent<Image>();
-                img.sprite = _sprites.BlockTileSprite;
-                img.color = color;
-                img.raycastTarget = false;
-
-                _blockImages.Add(img);
+                    rt.sizeDelta = new Vector2(effectiveCell, effectiveCell);
+                    rt.anchoredPosition = new Vector2(
+                        startX + cell.Col * (effectiveCell + effectiveSpacing),
+                        startY - cell.Row * (effectiveCell + effectiveSpacing));
+                    img.color = color;
+                }
+                else if (_blockPool[i].gameObject.activeSelf)
+                {
+                    _blockPool[i].gameObject.SetActive(false);
+                }
             }
         }
     }

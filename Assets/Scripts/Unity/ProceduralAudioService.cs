@@ -4,7 +4,8 @@ namespace BlockBlast.Unity
 {
     public sealed class ProceduralAudioService : MonoBehaviour
     {
-        private const int SampleRate = 44100;
+        // 22050 Hz halves startup CPU & audio RAM on mid-range Android devices
+        private const int SampleRate = 22050;
 
         private AudioSource _sfxSource;
         private AudioSource _musicSource;

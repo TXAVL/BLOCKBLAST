@@ -102,7 +102,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -141,7 +141,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -188,7 +188,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -242,7 +242,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -277,7 +277,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -324,7 +324,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -366,7 +366,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -399,7 +399,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
@@ -440,7 +440,7 @@ namespace BlockBlast.Unity
             }
 
             tex.SetPixels(pixels);
-            tex.Apply(false, false);
+            tex.Apply(false, true);
             return tex;
         }
 
