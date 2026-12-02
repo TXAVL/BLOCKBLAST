@@ -85,36 +85,55 @@ namespace BlockBlast.Unity
 #endif
         }
 
-        public void ShowRewardedRevive(Action onRewardEarned, Action onFailedOrClosed)
+        public void ShowRewardedRevive(Action onRewardEarned, Action<string> onFailedOrClosedEarly)
         {
-            ShowRewardedAd(onRewardEarned, onFailedOrClosed);
+            ShowRewardedAd(onRewardEarned, onFailedOrClosedEarly);
         }
 
-        public void ShowRewardedAd(Action onRewardEarned, Action onFailedOrClosed)
+        public void ShowRewardedAd(Action onRewardEarned, Action<string> onFailedOrClosedEarly)
         {
 #if ADMOB_SDK_INSTALLED
             if (_rewardedAd != null && _rewardedAd.CanShowAd())
             {
                 bool earned = false;
-                _rewardedAd.OnAdFullScreenContentClosed += () =>
+                RewardedAd activeAd = _rewardedAd;
+                _rewardedAd = null;
+
+                // Chi trao thuong & hien popup SAU KHI nguoi choi dong man hinh quang cao quay lai game,
+                // va CHI khi AdMob xac nhan da xem du thoi luong (earned == true).
+                activeAd.OnAdFullScreenContentClosed += () =>
                 {
-                    if (!earned)
+                    if (earned)
                     {
-                        onFailedOrClosed?.Invoke();
+                        onRewardEarned?.Invoke();
                     }
+                    else
+                    {
+                        onFailedOrClosedEarly?.Invoke("WATCH FULL AD TO CLAIM REWARD!");
+                    }
+
+                    activeAd.Destroy();
                     LoadRewarded();
                 };
-                _rewardedAd.Show(reward =>
+
+                activeAd.OnAdFullScreenContentFailed += error =>
                 {
+                    onFailedOrClosedEarly?.Invoke("AD FAILED - TRY AGAIN");
+                    activeAd.Destroy();
+                    LoadRewarded();
+                };
+
+                activeAd.Show(reward =>
+                {
+                    // Callback nay CHI duoc Google AdMob goi khi nguoi dung da xem du so giay quy dinh
                     earned = true;
-                    onRewardEarned?.Invoke();
                 });
             }
             else
             {
                 Debug.Log("[AdMob] Rewarded ad not ready yet, reloading.");
                 LoadRewarded();
-                onFailedOrClosed?.Invoke();
+                onFailedOrClosedEarly?.Invoke("AD LOADING - TRY AGAIN IN 3S");
             }
 #else
             Debug.Log("[AdMob Mock] Rewarded ad watched -> granting reward!");

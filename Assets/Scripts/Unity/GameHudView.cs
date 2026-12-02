@@ -56,6 +56,14 @@ namespace BlockBlast.Unity
         private Text _shopBombOwnedText;
         private Text _shopLaserOwnedText;
 
+        private GameObject _rewardToastPanel;
+        private Image _rewardToastAccentBar;
+        private Image _rewardToastIcon;
+        private Text _rewardToastTitle;
+        private Text _rewardToastDetail;
+        private Coroutine _rewardToastRoutine;
+        private ProceduralSpriteFactory _sprites;
+
         public bool IsModalOpen =>
             (_levelSelectPanel != null && _levelSelectPanel.activeSelf) ||
             (_settingsPanel != null && _settingsPanel.activeSelf) ||
@@ -82,6 +90,8 @@ namespace BlockBlast.Unity
             Action onResetProgressConfirmed,
             Action onUiClick)
         {
+            _sprites = sprites;
+
             BuildTopBar(
                 topBarParent,
                 sprites,
@@ -138,6 +148,9 @@ namespace BlockBlast.Unity
                 type => { onUiClick?.Invoke(); onWatchAdForPowerUpClicked?.Invoke(type); },
                 () => { onUiClick?.Invoke(); onWatchAdForCoinsClicked?.Invoke(); },
                 onUiClick);
+
+            // Rendered last so Reward Claimed / Ad Notice popup always appears ABOVE Shop & Game Over modals
+            BuildRewardToastPopup(overlayParent, sprites, font, onUiClick);
         }
 
         public void UpdateClassicHud(int score, int bestScore)
@@ -169,11 +182,32 @@ namespace BlockBlast.Unity
             if (_laserBtnLabel != null) _laserBtnLabel.text = lasers > 0 ? "x" + lasers : "+";
             if (_shopCoinBtnLabel != null) _shopCoinBtnLabel.text = coins + "C";
 
-            if (_shopBalanceText != null) _shopBalanceText.text = "COINS: " + coins;
-            if (_shopRerollOwnedText != null) _shopRerollOwnedText.text = "REROLL (Own: " + rerolls + ")";
-            if (_shopBombOwnedText != null) _shopBombOwnedText.text = "NEON BOMB 3x3 (Own: " + bombs + ")";
-            if (_shopLaserOwnedText != null) _shopLaserOwnedText.text = "LASER BLAST (Own: " + lasers + ")";
+            if (_shopBalanceText != null) _shopBalanceText.text = coins + " C";
+            if (_shopRerollOwnedText != null) _shopRerollOwnedText.text = "x" + rerolls;
+            if (_shopBombOwnedText != null) _shopBombOwnedText.text = "x" + bombs;
+            if (_shopLaserOwnedText != null) _shopLaserOwnedText.text = "x" + lasers;
         }
+
+        public void ShowRewardPopup(string title, string detail, Color accent, Sprite icon = null)
+        {
+            if (_rewardToastPanel == null) return;
+            if (_rewardToastRoutine != null) StopCoroutine(_rewardToastRoutine);
+            _rewardToastRoutine = StartCoroutine(ShowRewardToastCoroutine(title, detail, accent, icon));
+        }
+
+        public Sprite GetPowerUpIcon(PowerUpType type)
+        {
+            if (_sprites == null) return null;
+            switch (type)
+            {
+                case PowerUpType.Reroll: return _sprites.IconReroll;
+                case PowerUpType.Bomb: return _sprites.IconBomb;
+                case PowerUpType.Laser: return _sprites.IconLaser;
+                default: return _sprites.IconShop;
+            }
+        }
+
+        public Sprite ShopIcon => _sprites != null ? _sprites.IconShop : null;
 
         public void RefreshLevelSelect(int unlockedLevel, GameMode activeMode, int activeLevelNumber)
         {
@@ -385,35 +419,91 @@ namespace BlockBlast.Unity
             Action onUiClick)
         {
             _shopPanel = CreateOverlayBackdrop(parent, "ShopOverlay");
-            var modal = CreateCard(_shopPanel.GetComponent<RectTransform>(), "ShopModal", sprites, new Vector2(0.05f, 0.11f), new Vector2(0.95f, 0.89f));
 
-            CreateLabel(modal, "NEON VIP SHOP", font, 42, BlockPalette.AccentGold, new Vector2(0.05f, 0.89f), new Vector2(0.82f, 0.97f));
+            // Centered 9:16 column so Shop looks crisp on both portrait phones and wide Editor screens
+            var colGo = new GameObject("ShopColumn", typeof(RectTransform), typeof(AspectRatioFitter));
+            colGo.transform.SetParent(_shopPanel.transform, false);
+            var colRt = colGo.GetComponent<RectTransform>();
+            colRt.anchorMin = Vector2.zero;
+            colRt.anchorMax = Vector2.one;
+            colRt.offsetMin = Vector2.zero;
+            colRt.offsetMax = Vector2.zero;
+            var colAspect = colGo.GetComponent<AspectRatioFitter>();
+            colAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            colAspect.aspectRatio = 9f / 16f;
+
+            var modal = CreateCard(colRt, "ShopModal", sprites, new Vector2(0.05f, 0.10f), new Vector2(0.95f, 0.90f));
+            modal.GetComponent<Image>().color = BlockPalette.BoardFrame;
+
+            // Neon top accent glow strip
+            var topGlow = CreateCard(modal, "TopGlow", sprites, new Vector2(0.04f, 0.975f), new Vector2(0.96f, 0.992f));
+            topGlow.GetComponent<Image>().color = BlockPalette.AccentCyan;
+
+            // Header: Title + Coin Pill + Close button
+            var titleText = CreateLabel(modal, "VIP SHOP", font, 38, BlockPalette.TextPrimary, new Vector2(0.05f, 0.89f), new Vector2(0.48f, 0.97f));
+            titleText.alignment = TextAnchor.MiddleLeft;
+
+            var coinPill = CreateCard(modal, "CoinPill", sprites, new Vector2(0.49f, 0.90f), new Vector2(0.81f, 0.96f));
+            coinPill.GetComponent<Image>().color = BlockPalette.HudCard;
+            var coinIconGo = new GameObject("CoinIcon", typeof(RectTransform), typeof(Image));
+            coinIconGo.transform.SetParent(coinPill, false);
+            var coinIconRt = coinIconGo.GetComponent<RectTransform>();
+            coinIconRt.anchorMin = new Vector2(0.08f, 0.16f);
+            coinIconRt.anchorMax = new Vector2(0.32f, 0.84f);
+            coinIconRt.offsetMin = Vector2.zero;
+            coinIconRt.offsetMax = Vector2.zero;
+            var coinIconImg = coinIconGo.GetComponent<Image>();
+            coinIconImg.sprite = sprites.IconShop;
+            coinIconImg.color = BlockPalette.AccentGold;
+            coinIconImg.preserveAspect = true;
+            coinIconImg.raycastTarget = false;
+            _shopBalanceText = CreateLabel(coinPill, "100 C", font, 26, BlockPalette.AccentGold, new Vector2(0.32f, 0f), new Vector2(0.96f, 1f));
+
             CreateActionButton(modal, "X", sprites, font, BlockPalette.EmptyCell, BlockPalette.TextPrimary,
-                new Vector2(0.84f, 0.90f), new Vector2(0.96f, 0.97f), () => { onUiClick?.Invoke(); SetShopVisible(false); });
+                new Vector2(0.84f, 0.90f), new Vector2(0.95f, 0.96f), () => { onUiClick?.Invoke(); SetShopVisible(false); }, out _, 28);
 
-            _shopBalanceText = CreateLabel(modal, "COINS: 100", font, 34, BlockPalette.AccentCyan, new Vector2(0.05f, 0.80f), new Vector2(0.95f, 0.88f));
+            // Featured Free Coins Card (Gold Neon highlight)
+            var freeCard = CreateCard(modal, "FreeCoinsCard", sprites, new Vector2(0.05f, 0.72f), new Vector2(0.95f, 0.87f));
+            freeCard.GetComponent<Image>().color = new Color(0.22f, 0.17f, 0.06f, 1f);
+            var freeStripe = CreateCard(freeCard, "GoldStripe", sprites, new Vector2(0f, 0.08f), new Vector2(0.025f, 0.92f));
+            freeStripe.GetComponent<Image>().color = BlockPalette.AccentGold;
 
-            // Free Coins via Watch Ad
-            CreateActionButton(modal, "WATCH AD  ->  +" + SaveService.WatchAdCoinsReward + " FREE COINS", sprites, font,
-                BlockPalette.AccentGold, BlockPalette.Background,
-                new Vector2(0.06f, 0.69f), new Vector2(0.94f, 0.78f),
-                () => onWatchAdCoins?.Invoke(), out _, 26);
+            var freeIconBg = CreateCard(freeCard, "FreeIconBg", sprites, new Vector2(0.05f, 0.16f), new Vector2(0.23f, 0.84f));
+            freeIconBg.GetComponent<Image>().color = new Color(0.34f, 0.25f, 0.06f, 1f);
+            AddIconToRect(freeIconBg, sprites.IconShop, BlockPalette.AccentGold);
+
+            var freeTitle = CreateLabel(freeCard, "FREE COINS PACK", font, 26, BlockPalette.AccentGold, new Vector2(0.26f, 0.52f), new Vector2(0.66f, 0.88f));
+            freeTitle.alignment = TextAnchor.MiddleLeft;
+            var freeSub = CreateLabel(freeCard, "+" + SaveService.WatchAdCoinsReward + " Coins per Ad", font, 20, BlockPalette.TextPrimary, new Vector2(0.26f, 0.14f), new Vector2(0.66f, 0.52f));
+            freeSub.alignment = TextAnchor.MiddleLeft;
+
+            CreateActionButton(freeCard, "WATCH AD", sprites, font, BlockPalette.AccentGold, BlockPalette.Background,
+                new Vector2(0.67f, 0.18f), new Vector2(0.96f, 0.82f), () => onWatchAdCoins?.Invoke(), out _, 24);
+
+            // Section Divider Label
+            var secLabel = CreateLabel(modal, "POWER-UP ARSENAL", font, 22, BlockPalette.TextMuted, new Vector2(0.05f, 0.655f), new Vector2(0.95f, 0.71f));
+            secLabel.alignment = TextAnchor.MiddleLeft;
+
+            Color bombOrange = new Color(1f, 0.55f, 0.15f, 1f);
 
             // Row 1: REROLL
-            BuildShopItemRow(modal, sprites, font, 0.48f, 0.66f,
-                "REROLL (Own: 1)", "Refresh all 3 tray pieces",
+            BuildShopItemRow(modal, sprites, font, 0.45f, 0.645f,
+                "REROLL", "Swap all 3 tray pieces",
+                sprites.IconReroll, BlockPalette.AccentCyan,
                 SaveService.RerollPrice, PowerUpType.Reroll,
                 out _shopRerollOwnedText, onBuyCoins, onWatchAdPowerUp);
 
-            // Row 2: BOMB
-            BuildShopItemRow(modal, sprites, font, 0.27f, 0.45f,
-                "NEON BOMB 3x3 (Own: 1)", "Blasts densest 3x3 zone & collects gems",
+            // Row 2: NEON BOMB
+            BuildShopItemRow(modal, sprites, font, 0.245f, 0.435f,
+                "NEON BOMB", "Blast densest 3x3 + Gems",
+                sprites.IconBomb, bombOrange,
                 SaveService.BombPrice, PowerUpType.Bomb,
                 out _shopBombOwnedText, onBuyCoins, onWatchAdPowerUp);
 
-            // Row 3: LASER
-            BuildShopItemRow(modal, sprites, font, 0.06f, 0.24f,
-                "LASER BLAST (Own: 1)", "Clears densest full row or column",
+            // Row 3: LASER BLAST
+            BuildShopItemRow(modal, sprites, font, 0.04f, 0.23f,
+                "LASER BLAST", "Clear densest line + Gems",
+                sprites.IconLaser, BlockPalette.AccentPurple,
                 SaveService.LaserPrice, PowerUpType.Laser,
                 out _shopLaserOwnedText, onBuyCoins, onWatchAdPowerUp);
 
@@ -428,25 +518,137 @@ namespace BlockBlast.Unity
             float yMax,
             string title,
             string desc,
+            Sprite iconSprite,
+            Color accentColor,
             int coinPrice,
             PowerUpType type,
-            out Text titleLabel,
+            out Text ownedBadgeLabel,
             Action<PowerUpType> onBuyCoins,
             Action<PowerUpType> onWatchAdPowerUp)
         {
-            var card = CreateCard(parent, "ShopItem_" + type, sprites, new Vector2(0.06f, yMin), new Vector2(0.94f, yMax));
-            card.GetComponent<Image>().color = BlockPalette.EmptyCell;
+            var card = CreateCard(parent, "ShopItem_" + type, sprites, new Vector2(0.05f, yMin), new Vector2(0.95f, yMax));
+            card.GetComponent<Image>().color = BlockPalette.HudCard;
 
-            titleLabel = CreateLabel(card, title, font, 28, BlockPalette.TextPrimary, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
-            CreateLabel(card, desc, font, 20, BlockPalette.TextMuted, new Vector2(0.04f, 0.36f), new Vector2(0.96f, 0.60f));
+            // Left neon accent stripe
+            var stripe = CreateCard(card, "AccentStripe", sprites, new Vector2(0f, 0.10f), new Vector2(0.022f, 0.90f));
+            stripe.GetComponent<Image>().color = accentColor;
 
-            CreateActionButton(card, "BUY " + coinPrice + "C", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
-                new Vector2(0.04f, 0.06f), new Vector2(0.48f, 0.36f),
-                () => onBuyCoins?.Invoke(type), out _, 24);
+            // Square Icon Box with owned badge
+            var iconBox = CreateCard(card, "IconBox", sprites, new Vector2(0.045f, 0.15f), new Vector2(0.235f, 0.85f));
+            iconBox.GetComponent<Image>().color = BlockPalette.EmptyCell;
+            AddIconToRect(iconBox, iconSprite, accentColor);
 
-            CreateActionButton(card, "FREE +1 (AD)", sprites, font, BlockPalette.AccentPurple, BlockPalette.TextPrimary,
-                new Vector2(0.52f, 0.06f), new Vector2(0.96f, 0.36f),
-                () => onWatchAdPowerUp?.Invoke(type), out _, 24);
+            var badgeBg = CreateCard(iconBox, "OwnedBadge", sprites, new Vector2(0.45f, 0f), new Vector2(1.05f, 0.36f));
+            badgeBg.GetComponent<Image>().color = accentColor;
+            ownedBadgeLabel = CreateLabel(badgeBg, "x1", font, 19, BlockPalette.Background, Vector2.zero, Vector2.one);
+
+            // Title & short description
+            var titleLbl = CreateLabel(card, title, font, 27, BlockPalette.TextPrimary, new Vector2(0.26f, 0.52f), new Vector2(0.65f, 0.88f));
+            titleLbl.alignment = TextAnchor.MiddleLeft;
+            var descLbl = CreateLabel(card, desc, font, 19, BlockPalette.TextMuted, new Vector2(0.26f, 0.14f), new Vector2(0.65f, 0.52f));
+            descLbl.alignment = TextAnchor.MiddleLeft;
+
+            // Right side stacked buttons: Buy with Coins (top) & Free Ad (bottom)
+            CreateActionButton(card, coinPrice + " C", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
+                new Vector2(0.67f, 0.53f), new Vector2(0.96f, 0.88f),
+                () => onBuyCoins?.Invoke(type), out _, 22);
+
+            CreateActionButton(card, "FREE (AD)", sprites, font, accentColor, BlockPalette.Background,
+                new Vector2(0.67f, 0.12f), new Vector2(0.96f, 0.47f),
+                () => onWatchAdPowerUp?.Invoke(type), out _, 21);
+        }
+
+        private void BuildRewardToastPopup(
+            RectTransform overlayParent,
+            ProceduralSpriteFactory sprites,
+            Font font,
+            Action onUiClick)
+        {
+            _rewardToastPanel = CreateOverlayBackdrop(overlayParent, "RewardToastOverlay");
+
+            var colGo = new GameObject("ToastColumn", typeof(RectTransform), typeof(AspectRatioFitter));
+            colGo.transform.SetParent(_rewardToastPanel.transform, false);
+            var colRt = colGo.GetComponent<RectTransform>();
+            colRt.anchorMin = Vector2.zero;
+            colRt.anchorMax = Vector2.one;
+            colRt.offsetMin = Vector2.zero;
+            colRt.offsetMax = Vector2.zero;
+            var colAspect = colGo.GetComponent<AspectRatioFitter>();
+            colAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            colAspect.aspectRatio = 9f / 16f;
+
+            var card = CreateCard(colRt, "RewardCard", sprites, new Vector2(0.10f, 0.34f), new Vector2(0.90f, 0.66f));
+            card.GetComponent<Image>().color = BlockPalette.BoardFrame;
+
+            var accentBarRt = CreateCard(card, "AccentBar", sprites, new Vector2(0.05f, 0.94f), new Vector2(0.95f, 0.985f));
+            _rewardToastAccentBar = accentBarRt.GetComponent<Image>();
+
+            var iconGo = new GameObject("RewardIcon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(card, false);
+            var iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0.36f, 0.58f);
+            iconRt.anchorMax = new Vector2(0.64f, 0.88f);
+            iconRt.offsetMin = Vector2.zero;
+            iconRt.offsetMax = Vector2.zero;
+            _rewardToastIcon = iconGo.GetComponent<Image>();
+            _rewardToastIcon.preserveAspect = true;
+            _rewardToastIcon.raycastTarget = false;
+
+            _rewardToastTitle = CreateLabel(card, "REWARD CLAIMED!", font, 38, BlockPalette.AccentGold, new Vector2(0.06f, 0.40f), new Vector2(0.94f, 0.58f));
+            _rewardToastDetail = CreateLabel(card, "+150 COINS", font, 30, BlockPalette.TextPrimary, new Vector2(0.06f, 0.24f), new Vector2(0.94f, 0.40f));
+
+            CreateActionButton(card, "AWESOME!", sprites, font, BlockPalette.AccentCyan, BlockPalette.Background,
+                new Vector2(0.22f, 0.06f), new Vector2(0.78f, 0.21f), () =>
+                {
+                    onUiClick?.Invoke();
+                    _rewardToastPanel.SetActive(false);
+                }, out _, 28);
+
+            _rewardToastPanel.SetActive(false);
+        }
+
+        private IEnumerator ShowRewardToastCoroutine(string title, string detail, Color accent, Sprite icon)
+        {
+            _rewardToastPanel.SetActive(true);
+            _rewardToastTitle.text = title;
+            _rewardToastTitle.color = accent;
+            _rewardToastDetail.text = detail;
+            _rewardToastAccentBar.color = accent;
+
+            if (icon != null)
+            {
+                _rewardToastIcon.enabled = true;
+                _rewardToastIcon.sprite = icon;
+                _rewardToastIcon.color = accent;
+            }
+            else
+            {
+                _rewardToastIcon.enabled = false;
+            }
+
+            // Auto-close after 2.4 seconds if player doesn't tap AWESOME!
+            yield return new WaitForSecondsRealtime(2.4f);
+            if (_rewardToastPanel != null)
+            {
+                _rewardToastPanel.SetActive(false);
+            }
+        }
+
+        private static void AddIconToRect(RectTransform parent, Sprite icon, Color color)
+        {
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(parent, false);
+            var rt = iconGo.GetComponent<RectTransform>();
+            rt.anchorMin = new Vector2(0.18f, 0.18f);
+            rt.anchorMax = new Vector2(0.82f, 0.82f);
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var img = iconGo.GetComponent<Image>();
+            img.sprite = icon;
+            img.color = color;
+            img.preserveAspect = true;
+            img.raycastTarget = false;
         }
 
         private void BuildCenterCallout(RectTransform overlayParent, Font font)

@@ -529,11 +529,19 @@ namespace BlockBlast.Unity
                 _audio?.PlayGem();
                 _haptics?.PlaceTick();
                 RefreshAllViews();
-                _hudView.ShowComboBanner("BOUGHT " + type.ToString().ToUpperInvariant() + "!");
+                _hudView.ShowRewardPopup(
+                    "PURCHASED!",
+                    "+1 " + type.ToString().ToUpperInvariant(),
+                    BlockPalette.AccentCyan,
+                    _hudView.GetPowerUpIcon(type));
             }
             else
             {
-                _hudView.ShowComboBanner("NOT ENOUGH COINS!");
+                _hudView.ShowRewardPopup(
+                    "NEED MORE COINS",
+                    "WATCH AD FOR +" + SaveService.WatchAdCoinsReward + " FREE COINS!",
+                    BlockPalette.AccentGold,
+                    _hudView.ShopIcon);
             }
         }
 
@@ -546,12 +554,20 @@ namespace BlockBlast.Unity
                     _audio?.PlayVictory();
                     _haptics?.VictoryPulse();
                     RefreshAllViews();
-                    _hudView.ShowComboBanner("+1 FREE " + type.ToString().ToUpperInvariant() + "!");
+                    _hudView.ShowRewardPopup(
+                        "REWARD CLAIMED!",
+                        "+1 FREE " + type.ToString().ToUpperInvariant(),
+                        BlockPalette.AccentGold,
+                        _hudView.GetPowerUpIcon(type));
                     _voice?.Speak("Reward claimed!", 1.10f, 1.05f);
                 },
-                onFailedOrClosed: () =>
+                onFailedOrClosedEarly: reason =>
                 {
-                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                    _hudView.ShowRewardPopup(
+                        "NO REWARD YET",
+                        reason,
+                        new Color(1f, 0.45f, 0.35f, 1f),
+                        _hudView.GetPowerUpIcon(type));
                 });
         }
 
@@ -564,12 +580,20 @@ namespace BlockBlast.Unity
                     _audio?.PlayVictory();
                     _haptics?.VictoryPulse();
                     RefreshAllViews();
-                    _hudView.ShowComboBanner("+" + SaveService.WatchAdCoinsReward + " FREE COINS!");
+                    _hudView.ShowRewardPopup(
+                        "REWARD CLAIMED!",
+                        "+" + SaveService.WatchAdCoinsReward + " FREE COINS",
+                        BlockPalette.AccentGold,
+                        _hudView.ShopIcon);
                     _voice?.Speak("Bonus coins!", 1.12f, 1.05f);
                 },
-                onFailedOrClosed: () =>
+                onFailedOrClosedEarly: reason =>
                 {
-                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                    _hudView.ShowRewardPopup(
+                        "NO REWARD YET",
+                        reason,
+                        new Color(1f, 0.45f, 0.35f, 1f),
+                        _hudView.ShopIcon);
                 });
         }
 
@@ -591,9 +615,12 @@ namespace BlockBlast.Unity
                     _hudView.ShowHypeCallout("REVIVED!", "KEEP GOING!", BlockPalette.AccentGold);
                     _voice?.Speak("Back in action!", 1.10f, 1.05f);
                 },
-                onFailedOrClosed: () =>
+                onFailedOrClosedEarly: reason =>
                 {
-                    _hudView.ShowComboBanner("AD NOT READY - TRY AGAIN");
+                    _hudView.ShowRewardPopup(
+                        "REVIVE CANCELLED",
+                        reason,
+                        new Color(1f, 0.45f, 0.35f, 1f));
                 });
         }
 
