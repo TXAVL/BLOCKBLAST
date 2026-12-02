@@ -48,6 +48,7 @@ namespace BlockBlast.Unity
         private Text _shakeValueLabel;
         private Text _themeValueLabel;
         private Text _resetButtonLabel;
+        private Text _adMobStatusLabel;
         private bool _resetArmed;
 
         private GameObject _shopPanel;
@@ -208,6 +209,14 @@ namespace BlockBlast.Unity
         }
 
         public Sprite ShopIcon => _sprites != null ? _sprites.IconShop : null;
+
+        public void UpdateAdMobDiagnostic(string status)
+        {
+            if (_adMobStatusLabel != null && !string.IsNullOrEmpty(status))
+            {
+                _adMobStatusLabel.text = status;
+            }
+        }
 
         public void RefreshLevelSelect(int unlockedLevel, GameMode activeMode, int activeLevelNumber)
         {
@@ -877,7 +886,7 @@ namespace BlockBlast.Unity
                 }, out _themeValueLabel);
 
             CreateActionButton(modal, "RESET PROGRESS", sprites, font, new Color(0.55f, 0.14f, 0.20f, 1f), BlockPalette.TextPrimary,
-                new Vector2(0.08f, 0.06f), new Vector2(0.92f, 0.15f), () =>
+                new Vector2(0.08f, 0.08f), new Vector2(0.92f, 0.16f), () =>
                 {
                     onUiClick?.Invoke();
                     if (!_resetArmed)
@@ -892,6 +901,8 @@ namespace BlockBlast.Unity
                         onResetProgressConfirmed?.Invoke();
                     }
                 }, out _resetButtonLabel);
+
+            _adMobStatusLabel = CreateLabel(modal, "AdMob: ...", font, 17, BlockPalette.TextMuted, new Vector2(0.05f, 0.01f), new Vector2(0.95f, 0.075f));
 
             RefreshSettingsLabels();
             _settingsPanel.SetActive(false);

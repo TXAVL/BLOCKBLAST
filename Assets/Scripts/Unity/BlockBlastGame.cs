@@ -58,6 +58,11 @@ namespace BlockBlast.Unity
                 ApplySafeArea();
             }
 
+            if (_hudView != null && _adMob != null)
+            {
+                _hudView.UpdateAdMobDiagnostic(_adMob.DiagnosticSummary);
+            }
+
             if (Input.GetKeyDown(KeyCode.Escape))
             {
                 if (_hudView != null && _hudView.IsModalOpen)

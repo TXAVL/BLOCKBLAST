@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using UnityEngine;
 #if ADMOB_SDK_INSTALLED
 using GoogleMobileAds.Api;
@@ -11,11 +12,17 @@ namespace BlockBlast.Unity
         private int _roundsSinceInterstitial;
         private float _lastInterstitialTime = -999f;
 
+        public string DiagnosticSummary { get; private set; } = "AdMob: Initializing...";
+        public string LastRewardError { get; private set; } = string.Empty;
+
 #if ADMOB_SDK_INSTALLED
         private BannerView _bannerView;
         private InterstitialAd _interstitialAd;
         private RewardedAd _rewardedAd;
         private bool _isInitialized;
+        private int _bannerRetryAttempt;
+        private int _interstitialRetryAttempt;
+        private int _rewardedRetryAttempt;
 #endif
 
         public bool IsRewardedReady
@@ -25,7 +32,6 @@ namespace BlockBlast.Unity
 #if ADMOB_SDK_INSTALLED
                 return _rewardedAd != null && _rewardedAd.CanShowAd();
 #else
-                // Simulator fallback before Google Mobile Ads SDK package is imported
                 return true;
 #endif
             }
@@ -33,18 +39,25 @@ namespace BlockBlast.Unity
 
         public void Initialize()
         {
+            AdMobConfig.Reload();
+
 #if ADMOB_SDK_INSTALLED
+            string modeLabel = AdMobConfig.UseTestAds ? "TEST" : "LIVE";
+            DiagnosticSummary = "AdMob LIVE SDK (" + modeLabel + ") - Init...";
+
             MobileAds.RaiseAdEventsOnUnityMainThread = true;
             MobileAds.Initialize(initStatus =>
             {
                 _isInitialized = true;
-                Debug.Log("[AdMob] Initialized (" + (AdMobConfig.UseTestAds ? "TEST MODE" : "PRODUCTION") + ").");
+                DiagnosticSummary = "AdMob OK (" + modeLabel + ") | Loading...";
+                Debug.Log("[AdMob] Initialized (" + modeLabel + ").");
                 LoadBanner();
                 LoadInterstitial();
                 LoadRewarded();
             });
 #else
-            Debug.Log("[AdMob] Running in mock mode. Import Google Mobile Ads Unity SDK and run 'BlockBlast -> AdMob -> 2. Sync AdMob Define & Manifest App ID' to activate live ads.");
+            DiagnosticSummary = "AdMob MOCK (SDK chưa bật ADMOB_SDK_INSTALLED)";
+            Debug.Log("[AdMob] Running in mock mode. Import Google Mobile Ads Unity SDK and run 'BlockBlast -> AdMob -> 3. Sync AdMob Define & Manifest App ID'.");
 #endif
         }
 
@@ -99,8 +112,6 @@ namespace BlockBlast.Unity
                 RewardedAd activeAd = _rewardedAd;
                 _rewardedAd = null;
 
-                // Chi trao thuong & hien popup SAU KHI nguoi choi dong man hinh quang cao quay lai game,
-                // va CHI khi AdMob xac nhan da xem du thoi luong (earned == true).
                 activeAd.OnAdFullScreenContentClosed += () =>
                 {
                     if (earned)
@@ -118,14 +129,17 @@ namespace BlockBlast.Unity
 
                 activeAd.OnAdFullScreenContentFailed += error =>
                 {
-                    onFailedOrClosedEarly?.Invoke("AD FAILED - TRY AGAIN");
+                    string err = FormatError(error);
+                    LastRewardError = err;
+                    DiagnosticSummary = "Reward Show Err: " + err;
+                    onFailedOrClosedEarly?.Invoke("AD FAILED (" + err + ")");
                     activeAd.Destroy();
                     LoadRewarded();
                 };
 
                 activeAd.Show(reward =>
                 {
-                    // Callback nay CHI duoc Google AdMob goi khi nguoi dung da xem du so giay quy dinh
+                    // Chi duoc Google AdMob goi khi nguoi dung da xem du giay
                     earned = true;
                 });
             }
@@ -133,7 +147,10 @@ namespace BlockBlast.Unity
             {
                 Debug.Log("[AdMob] Rewarded ad not ready yet, reloading.");
                 LoadRewarded();
-                onFailedOrClosedEarly?.Invoke("AD LOADING - TRY AGAIN IN 3S");
+                string detail = string.IsNullOrEmpty(LastRewardError)
+                    ? "AD LOADING - TRY AGAIN IN 3S"
+                    : "AD NOT READY (" + LastRewardError + ")";
+                onFailedOrClosedEarly?.Invoke(detail);
             }
 #else
             Debug.Log("[AdMob Mock] Rewarded ad watched -> granting reward!");
@@ -149,9 +166,17 @@ namespace BlockBlast.Unity
 
             AdSize adaptiveSize = AdSize.GetCurrentOrientationAnchoredAdaptiveBannerAdSizeWithWidth(AdSize.FullWidth);
             _bannerView = new BannerView(AdMobConfig.ActiveBannerId, adaptiveSize, AdPosition.Bottom);
+            _bannerView.OnBannerAdLoaded += () =>
+            {
+                _bannerRetryAttempt = 0;
+                UpdateReadySummary();
+            };
             _bannerView.OnBannerAdLoadFailed += error =>
             {
-                Debug.LogWarning("[AdMob] Banner load failed: " + error.GetMessage());
+                string err = FormatError(error);
+                Debug.LogWarning("[AdMob] Banner load failed: " + err);
+                DiagnosticSummary = "Banner Err: " + err;
+                ScheduleRetry(ref _bannerRetryAttempt, LoadBanner);
             };
             _bannerView.LoadAd(new AdRequest());
         }
@@ -165,15 +190,19 @@ namespace BlockBlast.Unity
             {
                 if (error != null || ad == null)
                 {
-                    Debug.LogWarning("[AdMob] Interstitial load failed: " + (error != null ? error.GetMessage() : "null"));
+                    string err = FormatError(error);
+                    Debug.LogWarning("[AdMob] Interstitial load failed: " + err);
+                    ScheduleRetry(ref _interstitialRetryAttempt, LoadInterstitial);
                     return;
                 }
 
+                _interstitialRetryAttempt = 0;
                 _interstitialAd = ad;
+                UpdateReadySummary();
                 _interstitialAd.OnAdFullScreenContentClosed += LoadInterstitial;
                 _interstitialAd.OnAdFullScreenContentFailed += err =>
                 {
-                    Debug.LogWarning("[AdMob] Interstitial show failed: " + err.GetMessage());
+                    Debug.LogWarning("[AdMob] Interstitial show failed: " + FormatError(err));
                     LoadInterstitial();
                 };
             });
@@ -188,17 +217,47 @@ namespace BlockBlast.Unity
             {
                 if (error != null || ad == null)
                 {
-                    Debug.LogWarning("[AdMob] Rewarded load failed: " + (error != null ? error.GetMessage() : "null"));
+                    string err = FormatError(error);
+                    LastRewardError = err;
+                    DiagnosticSummary = "Reward Err: " + err;
+                    Debug.LogWarning("[AdMob] Rewarded load failed: " + err);
+                    ScheduleRetry(ref _rewardedRetryAttempt, LoadRewarded);
                     return;
                 }
 
+                _rewardedRetryAttempt = 0;
+                LastRewardError = string.Empty;
                 _rewardedAd = ad;
-                _rewardedAd.OnAdFullScreenContentFailed += err =>
-                {
-                    Debug.LogWarning("[AdMob] Rewarded show failed: " + err.GetMessage());
-                    LoadRewarded();
-                };
+                UpdateReadySummary();
             });
+        }
+
+        private void UpdateReadySummary()
+        {
+            string modeLabel = AdMobConfig.UseTestAds ? "TEST" : "LIVE";
+            string rState = (_rewardedAd != null && _rewardedAd.CanShowAd()) ? "R:OK" : "R:..";
+            string iState = (_interstitialAd != null && _interstitialAd.CanShowAd()) ? "I:OK" : "I:..";
+            DiagnosticSummary = "AdMob " + modeLabel + " | " + rState + " " + iState;
+        }
+
+        private void ScheduleRetry(ref int attempt, Action retryAction)
+        {
+            if (attempt >= 5) return;
+            attempt++;
+            float delay = Mathf.Min(30f, 3f * Mathf.Pow(2f, attempt - 1));
+            StartCoroutine(RetryCoroutine(delay, retryAction));
+        }
+
+        private IEnumerator RetryCoroutine(float delay, Action retryAction)
+        {
+            yield return new WaitForSecondsRealtime(delay);
+            retryAction?.Invoke();
+        }
+
+        private static string FormatError(AdError error)
+        {
+            if (error == null) return "Unknown";
+            return "Code " + error.GetCode() + ": " + error.GetMessage();
         }
 
         private void DestroyBanner()
