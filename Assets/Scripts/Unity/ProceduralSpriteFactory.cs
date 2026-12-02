@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace BlockBlast.Unity
@@ -9,37 +10,31 @@ namespace BlockBlast.Unity
         public Sprite BlockTileSprite { get; }
         public Sprite GemSprite { get; }
 
-        private readonly Texture2D _panelTexture;
-        private readonly Texture2D _tileTexture;
-        private readonly Texture2D _gemTexture;
+        public Sprite IconReroll { get; }
+        public Sprite IconBomb { get; }
+        public Sprite IconLaser { get; }
+        public Sprite IconShop { get; }
+        public Sprite IconLevels { get; }
+        public Sprite IconSettings { get; }
+        public Sprite IconRestart { get; }
+
+        private readonly List<Texture2D> _textures = new List<Texture2D>();
+        private readonly List<Sprite> _sprites = new List<Sprite>();
         private bool _disposed;
 
         public ProceduralSpriteFactory()
         {
-            _panelTexture = CreateRoundedTexture(64, 14, false);
-            _tileTexture = CreateRoundedTexture(64, 12, true);
-            _gemTexture = CreateDiamondGemTexture(64);
+            RoundedPanelSprite = CreateManagedSprite(CreateRoundedTexture(64, 14, false), new Vector4(16, 16, 16, 16));
+            BlockTileSprite = CreateManagedSprite(CreateRoundedTexture(64, 12, true), Vector4.zero);
+            GemSprite = CreateManagedSprite(CreateDiamondGemTexture(64), Vector4.zero);
 
-            RoundedPanelSprite = Sprite.Create(
-                _panelTexture,
-                new Rect(0, 0, _panelTexture.width, _panelTexture.height),
-                new Vector2(0.5f, 0.5f),
-                100f,
-                0,
-                SpriteMeshType.FullRect,
-                new Vector4(16, 16, 16, 16));
-
-            BlockTileSprite = Sprite.Create(
-                _tileTexture,
-                new Rect(0, 0, _tileTexture.width, _tileTexture.height),
-                new Vector2(0.5f, 0.5f),
-                100f);
-
-            GemSprite = Sprite.Create(
-                _gemTexture,
-                new Rect(0, 0, _gemTexture.width, _gemTexture.height),
-                new Vector2(0.5f, 0.5f),
-                100f);
+            IconReroll = CreateManagedSprite(CreateRerollIconTexture(96), Vector4.zero);
+            IconBomb = CreateManagedSprite(CreateBombIconTexture(96), Vector4.zero);
+            IconLaser = CreateManagedSprite(CreateLaserIconTexture(96), Vector4.zero);
+            IconShop = CreateManagedSprite(CreateShopIconTexture(96), Vector4.zero);
+            IconLevels = CreateManagedSprite(CreateLevelsIconTexture(96), Vector4.zero);
+            IconSettings = CreateManagedSprite(CreateSettingsIconTexture(96), Vector4.zero);
+            IconRestart = CreateManagedSprite(CreateRestartIconTexture(96), Vector4.zero);
         }
 
         public static Font GetBuiltinFont()
@@ -53,14 +48,29 @@ namespace BlockBlast.Unity
             return Font.CreateDynamicFontFromOSFont("Arial", 32);
         }
 
-        private static Texture2D CreateRoundedTexture(int size, int cornerRadius, bool withBevel)
+        private Sprite CreateManagedSprite(Texture2D tex, Vector4 border)
+        {
+            _textures.Add(tex);
+            Sprite sp = border == Vector4.zero
+                ? Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f)
+                : Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(0.5f, 0.5f), 100f, 0, SpriteMeshType.FullRect, border);
+            _sprites.Add(sp);
+            return sp;
+        }
+
+        private static Texture2D CreateBlankTexture(int size)
         {
             var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
                 filterMode = FilterMode.Bilinear
             };
+            return tex;
+        }
 
+        private static Texture2D CreateRoundedTexture(int size, int cornerRadius, bool withBevel)
+        {
+            var tex = CreateBlankTexture(size);
             var pixels = new Color[size * size];
             float r = cornerRadius;
 
@@ -98,12 +108,7 @@ namespace BlockBlast.Unity
 
         private static Texture2D CreateDiamondGemTexture(int size)
         {
-            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                wrapMode = TextureWrapMode.Clamp,
-                filterMode = FilterMode.Bilinear
-            };
-
+            var tex = CreateBlankTexture(size);
             var pixels = new Color[size * size];
             float half = size * 0.5f;
             float radius = size * 0.42f;
@@ -120,10 +125,8 @@ namespace BlockBlast.Unity
                     {
                         float edgeAlpha = Mathf.Clamp01((radius - manhattan) * 0.85f + 0.5f);
                         float inner = manhattan / radius;
-                        // Bright white-gold core fading to crisp faceted rim
                         float brightness = Mathf.Lerp(1.0f, 0.85f, inner);
-                        bool topLeftFacet = (x + 0.5f) < half && (y + 0.5f) > half;
-                        if (topLeftFacet && inner < 0.72f)
+                        if ((x + 0.5f) < half && (y + 0.5f) > half && inner < 0.72f)
                         {
                             brightness = 1.0f;
                         }
@@ -140,6 +143,331 @@ namespace BlockBlast.Unity
             tex.SetPixels(pixels);
             tex.Apply(false, false);
             return tex;
+        }
+
+        // Circular twin refresh arrows icon
+        private static Texture2D CreateRerollIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float rOuter = size * 0.36f;
+            float rInner = size * 0.23f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    float dist = Mathf.Sqrt(px * px + py * py);
+                    float ang = Mathf.Atan2(py, px) * Mathf.Rad2Deg; // -180..180
+
+                    float alpha = 0f;
+                    // Two opposite arcs
+                    bool inArc1 = ang >= 20f && ang <= 165f;
+                    bool inArc2 = ang <= -15f && ang >= -160f;
+                    if (inArc1 || inArc2)
+                    {
+                        float dRing = Mathf.Max(dist - rOuter, rInner - dist);
+                        alpha = Mathf.Max(alpha, Mathf.Clamp01(1.2f - dRing));
+                    }
+
+                    // Two arrow heads
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(size * 0.29f, size * 0.14f),
+                        new Vector2(size * 0.14f, size * 0.10f),
+                        new Vector2(size * 0.26f, -size * 0.02f)));
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(-size * 0.29f, -size * 0.14f),
+                        new Vector2(-size * 0.14f, -size * 0.10f),
+                        new Vector2(-size * 0.26f, size * 0.02f)));
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // Classic Bomb with fuse & bright spark
+        private static Texture2D CreateBombIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            Vector2 bodyCenter = new Vector2(-size * 0.04f, -size * 0.07f);
+            float bodyR = size * 0.29f;
+            Vector2 capCenter = new Vector2(size * 0.13f, size * 0.14f);
+            Vector2 sparkCenter = new Vector2(size * 0.26f, size * 0.28f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    Vector2 p = new Vector2(px, py);
+
+                    float alpha = 0f;
+                    float bodyDist = Vector2.Distance(p, bodyCenter);
+                    alpha = Mathf.Max(alpha, Mathf.Clamp01(bodyR - bodyDist + 1f));
+
+                    // Bomb cap
+                    float capDist = Vector2.Distance(p, capCenter);
+                    alpha = Mathf.Max(alpha, Mathf.Clamp01(size * 0.08f - capDist + 1f));
+
+                    // Fuse line
+                    float fuseDist = SegmentDistance(p, capCenter, sparkCenter);
+                    alpha = Mathf.Max(alpha, Mathf.Clamp01(size * 0.032f - fuseDist + 0.8f));
+
+                    // Star spark at fuse tip
+                    float sdx = Mathf.Abs(px - sparkCenter.x);
+                    float sdy = Mathf.Abs(py - sparkCenter.y);
+                    float sparkDiamond = sdx + sdy;
+                    alpha = Mathf.Max(alpha, Mathf.Clamp01(size * 0.10f - sparkDiamond + 1f));
+
+                    // Subtle glossy highlight on upper-left of bomb sphere
+                    float shade = 1f;
+                    float hlDist = Vector2.Distance(p, bodyCenter + new Vector2(-bodyR * 0.35f, bodyR * 0.35f));
+                    if (bodyDist < bodyR && hlDist < bodyR * 0.22f)
+                    {
+                        shade = 1.25f;
+                    }
+
+                    pixels[y * size + x] = new Color(shade, shade, shade, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // Sharp Neon Lightning Bolt (Laser Blast)
+        private static Texture2D CreateLaserIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+
+            Vector2 a = new Vector2(size * 0.06f, size * 0.38f);
+            Vector2 b = new Vector2(-size * 0.22f, -size * 0.02f);
+            Vector2 c = new Vector2(size * 0.03f, -size * 0.02f);
+
+            Vector2 d = new Vector2(-size * 0.06f, -size * 0.38f);
+            Vector2 e = new Vector2(size * 0.22f, size * 0.02f);
+            Vector2 f = new Vector2(-size * 0.03f, size * 0.02f);
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+
+                    float alpha = Mathf.Max(
+                        TriangleAlpha(px, py, a, b, c),
+                        TriangleAlpha(px, py, d, e, f));
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // Shopping Bag icon (VIP Shop)
+        private static Texture2D CreateShopIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+
+                    float alpha = 0f;
+                    // Bag body rectangle
+                    float bx = Mathf.Abs(px) - size * 0.27f;
+                    float by = Mathf.Abs(py + size * 0.08f) - size * 0.23f;
+                    float bagSdf = Mathf.Max(bx, by);
+                    alpha = Mathf.Max(alpha, Mathf.Clamp01(1.2f - bagSdf));
+
+                    // Handle arch on top
+                    Vector2 hCenter = new Vector2(0f, size * 0.14f);
+                    float hDist = Vector2.Distance(new Vector2(px, py), hCenter);
+                    if (py >= size * 0.12f)
+                    {
+                        float dArch = Mathf.Max(hDist - size * 0.17f, size * 0.105f - hDist);
+                        alpha = Mathf.Max(alpha, Mathf.Clamp01(1.2f - dArch));
+                    }
+
+                    // Small cutout star/diamond in center of bag for detail
+                    float cx = Mathf.Abs(px);
+                    float cy = Mathf.Abs(py + size * 0.08f);
+                    if (cx + cy < size * 0.09f)
+                    {
+                        alpha *= 0.25f;
+                    }
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // 2x2 Grid icon (Levels / Modes)
+        private static Texture2D CreateLevelsIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float offset = size * 0.18f;
+            float sqHalf = size * 0.125f;
+
+            Vector2[] centers =
+            {
+                new Vector2(-offset, offset),
+                new Vector2(offset, offset),
+                new Vector2(-offset, -offset),
+                new Vector2(offset, -offset)
+            };
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    float alpha = 0f;
+
+                    for (int i = 0; i < centers.Length; i++)
+                    {
+                        float dx = Mathf.Abs(px - centers[i].x) - sqHalf;
+                        float dy = Mathf.Abs(py - centers[i].y) - sqHalf;
+                        float d = Mathf.Max(dx, dy);
+                        alpha = Mathf.Max(alpha, Mathf.Clamp01(1.2f - d));
+                    }
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // 8-tooth Gear Cog icon (Settings)
+        private static Texture2D CreateSettingsIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float rBase = size * 0.27f;
+            float rTooth = size * 0.085f;
+            float rHole = size * 0.125f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    float dist = Mathf.Sqrt(px * px + py * py);
+                    float ang = Mathf.Atan2(py, px);
+
+                    float wave = Mathf.Cos(ang * 8f);
+                    float outer = rBase + (wave > 0.15f ? rTooth : 0f);
+
+                    float dGear = Mathf.Max(dist - outer, rHole - dist);
+                    float alpha = Mathf.Clamp01(1.3f - dGear);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        // Single circular Restart Arrow icon
+        private static Texture2D CreateRestartIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float rOuter = size * 0.34f;
+            float rInner = size * 0.22f;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+                    float dist = Mathf.Sqrt(px * px + py * py);
+                    float ang = Mathf.Atan2(py, px) * Mathf.Rad2Deg;
+
+                    float alpha = 0f;
+                    // 280-degree open ring
+                    if (ang < 40f || ang > 115f)
+                    {
+                        float dRing = Mathf.Max(dist - rOuter, rInner - dist);
+                        alpha = Mathf.Max(alpha, Mathf.Clamp01(1.2f - dRing));
+                    }
+
+                    // Arrow head pointing clockwise at top-right
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(size * 0.26f, size * 0.25f),
+                        new Vector2(size * 0.05f, size * 0.29f),
+                        new Vector2(size * 0.22f, size * 0.08f)));
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, false);
+            return tex;
+        }
+
+        private static float TriangleAlpha(float px, float py, Vector2 a, Vector2 b, Vector2 c)
+        {
+            Vector2 p = new Vector2(px, py);
+            float d1 = Sign(p, a, b);
+            float d2 = Sign(p, b, c);
+            float d3 = Sign(p, c, a);
+
+            bool hasNeg = (d1 < 0f) || (d2 < 0f) || (d3 < 0f);
+            bool hasPos = (d1 > 0f) || (d2 > 0f) || (d3 > 0f);
+            return !(hasNeg && hasPos) ? 1f : 0f;
+        }
+
+        private static float Sign(Vector2 p1, Vector2 p2, Vector2 p3)
+        {
+            return (p1.x - p3.x) * (p2.y - p3.y) - (p2.x - p3.x) * (p1.y - p3.y);
+        }
+
+        private static float SegmentDistance(Vector2 p, Vector2 a, Vector2 b)
+        {
+            Vector2 ab = b - a;
+            float lenSq = ab.sqrMagnitude;
+            if (lenSq < 0.0001f) return Vector2.Distance(p, a);
+            float t = Mathf.Clamp01(Vector2.Dot(p - a, ab) / lenSq);
+            return Vector2.Distance(p, a + ab * t);
         }
 
         private static float ComputeRoundedAlpha(float x, float y, float size, float radius)
@@ -164,18 +492,19 @@ namespace BlockBlast.Unity
 
         public void Dispose()
         {
-            if (_disposed)
-            {
-                return;
-            }
-
+            if (_disposed) return;
             _disposed = true;
-            if (RoundedPanelSprite != null) UnityEngine.Object.Destroy(RoundedPanelSprite);
-            if (BlockTileSprite != null) UnityEngine.Object.Destroy(BlockTileSprite);
-            if (GemSprite != null) UnityEngine.Object.Destroy(GemSprite);
-            if (_panelTexture != null) UnityEngine.Object.Destroy(_panelTexture);
-            if (_tileTexture != null) UnityEngine.Object.Destroy(_tileTexture);
-            if (_gemTexture != null) UnityEngine.Object.Destroy(_gemTexture);
+
+            for (int i = 0; i < _sprites.Count; i++)
+            {
+                if (_sprites[i] != null) UnityEngine.Object.Destroy(_sprites[i]);
+            }
+            for (int i = 0; i < _textures.Count; i++)
+            {
+                if (_textures[i] != null) UnityEngine.Object.Destroy(_textures[i]);
+            }
+            _sprites.Clear();
+            _textures.Clear();
         }
     }
 }

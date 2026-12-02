@@ -164,10 +164,10 @@ namespace BlockBlast.Unity
 
         public void UpdateInventoryAndCoins(int coins, int rerolls, int bombs, int lasers)
         {
-            if (_rerollBtnLabel != null) _rerollBtnLabel.text = rerolls > 0 ? "REROLL x" + rerolls : "REROLL +";
-            if (_bombBtnLabel != null) _bombBtnLabel.text = bombs > 0 ? "BOMB x" + bombs : "BOMB +";
-            if (_laserBtnLabel != null) _laserBtnLabel.text = lasers > 0 ? "LASER x" + lasers : "LASER +";
-            if (_shopCoinBtnLabel != null) _shopCoinBtnLabel.text = "SHOP " + coins + "C";
+            if (_rerollBtnLabel != null) _rerollBtnLabel.text = rerolls > 0 ? "x" + rerolls : "+";
+            if (_bombBtnLabel != null) _bombBtnLabel.text = bombs > 0 ? "x" + bombs : "+";
+            if (_laserBtnLabel != null) _laserBtnLabel.text = lasers > 0 ? "x" + lasers : "+";
+            if (_shopCoinBtnLabel != null) _shopCoinBtnLabel.text = coins + "C";
 
             if (_shopBalanceText != null) _shopBalanceText.text = "COINS: " + coins;
             if (_shopRerollOwnedText != null) _shopRerollOwnedText.text = "REROLL (Own: " + rerolls + ")";
@@ -324,27 +324,24 @@ namespace BlockBlast.Unity
             Action onLevelsClicked,
             Action onSettingsClicked)
         {
-            var leftCard = CreateCard(parent, "LeftCard", sprites, new Vector2(0.03f, 0.26f), new Vector2(0.41f, 0.94f));
+            var leftCard = CreateCard(parent, "LeftCard", sprites, new Vector2(0.03f, 0.28f), new Vector2(0.41f, 0.94f));
             _leftTitleText = CreateLabel(leftCard, "SCORE", font, 19, BlockPalette.TextMuted, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
             _leftValueText = CreateLabel(leftCard, "0", font, 36, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
 
-            var midCard = CreateCard(parent, "MidCard", sprites, new Vector2(0.43f, 0.26f), new Vector2(0.61f, 0.94f));
+            var midCard = CreateCard(parent, "MidCard", sprites, new Vector2(0.43f, 0.28f), new Vector2(0.61f, 0.94f));
             _midTitleText = CreateLabel(midCard, "BEST", font, 19, BlockPalette.AccentGold, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
             _midValueText = CreateLabel(midCard, "0", font, 32, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
 
-            var levelsCard = CreateCard(parent, "LevelsButton", sprites, new Vector2(0.63f, 0.26f), new Vector2(0.75f, 0.94f));
-            levelsCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onLevelsClicked?.Invoke());
-            CreateLabel(levelsCard, "LVLS", font, 22, BlockPalette.AccentGold, Vector2.zero, Vector2.one);
+            CreateIconOnlyButton(parent, "LevelsButton", sprites, sprites.IconLevels, BlockPalette.HudCard, BlockPalette.AccentGold,
+                new Vector2(0.63f, 0.28f), new Vector2(0.735f, 0.94f), onLevelsClicked);
 
-            var setCard = CreateCard(parent, "SettingsButton", sprites, new Vector2(0.77f, 0.26f), new Vector2(0.87f, 0.94f));
-            setCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onSettingsClicked?.Invoke());
-            CreateLabel(setCard, "SET", font, 22, BlockPalette.AccentPurple, Vector2.zero, Vector2.one);
+            CreateIconOnlyButton(parent, "SettingsButton", sprites, sprites.IconSettings, BlockPalette.HudCard, BlockPalette.AccentPurple,
+                new Vector2(0.75f, 0.28f), new Vector2(0.855f, 0.94f), onSettingsClicked);
 
-            var retryCard = CreateCard(parent, "RestartButton", sprites, new Vector2(0.89f, 0.26f), new Vector2(0.97f, 0.94f));
-            retryCard.gameObject.AddComponent<Button>().onClick.AddListener(() => onRestartClicked?.Invoke());
-            CreateLabel(retryCard, "R", font, 28, BlockPalette.AccentCyan, Vector2.zero, Vector2.one);
+            CreateIconOnlyButton(parent, "RestartButton", sprites, sprites.IconRestart, BlockPalette.HudCard, BlockPalette.AccentCyan,
+                new Vector2(0.87f, 0.28f), new Vector2(0.97f, 0.94f), onRestartClicked);
 
-            _comboBannerText = CreateLabel(parent, string.Empty, font, 30, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.24f));
+            _comboBannerText = CreateLabel(parent, string.Empty, font, 30, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.26f));
             _comboBannerText.color = new Color(BlockPalette.AccentCyan.r, BlockPalette.AccentCyan.g, BlockPalette.AccentCyan.b, 0f);
         }
 
@@ -355,21 +352,27 @@ namespace BlockBlast.Unity
             Action<PowerUpType> onUsePowerUpClicked,
             Action onShopClicked)
         {
-            CreateActionButton(parent, "REROLL x1", sprites, font, BlockPalette.HudCard, BlockPalette.AccentCyan,
-                new Vector2(0.00f, 0.08f), new Vector2(0.24f, 0.92f),
-                () => onUsePowerUpClicked?.Invoke(PowerUpType.Reroll), out _rerollBtnLabel, 22);
+            Color bombOrange = new Color(1f, 0.55f, 0.15f, 1f);
 
-            CreateActionButton(parent, "BOMB x1", sprites, font, BlockPalette.HudCard, new Color(1f, 0.55f, 0.15f, 1f),
-                new Vector2(0.255f, 0.08f), new Vector2(0.495f, 0.92f),
-                () => onUsePowerUpClicked?.Invoke(PowerUpType.Bomb), out _bombBtnLabel, 22);
+            CreateIconBadgeButton(parent, "PowerUp_Reroll", sprites, sprites.IconReroll, "x1", font,
+                BlockPalette.HudCard, BlockPalette.AccentCyan, BlockPalette.TextPrimary,
+                new Vector2(0.00f, 0.06f), new Vector2(0.235f, 0.94f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Reroll), out _rerollBtnLabel);
 
-            CreateActionButton(parent, "LASER x1", sprites, font, BlockPalette.HudCard, BlockPalette.AccentPurple,
-                new Vector2(0.51f, 0.08f), new Vector2(0.75f, 0.92f),
-                () => onUsePowerUpClicked?.Invoke(PowerUpType.Laser), out _laserBtnLabel, 22);
+            CreateIconBadgeButton(parent, "PowerUp_Bomb", sprites, sprites.IconBomb, "x1", font,
+                BlockPalette.HudCard, bombOrange, BlockPalette.TextPrimary,
+                new Vector2(0.255f, 0.06f), new Vector2(0.490f, 0.94f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Bomb), out _bombBtnLabel);
 
-            CreateActionButton(parent, "SHOP 100C", sprites, font, BlockPalette.AccentGold, BlockPalette.Background,
-                new Vector2(0.765f, 0.08f), new Vector2(1.00f, 0.92f),
-                () => onShopClicked?.Invoke(), out _shopCoinBtnLabel, 22);
+            CreateIconBadgeButton(parent, "PowerUp_Laser", sprites, sprites.IconLaser, "x1", font,
+                BlockPalette.HudCard, BlockPalette.AccentPurple, BlockPalette.TextPrimary,
+                new Vector2(0.510f, 0.06f), new Vector2(0.745f, 0.94f),
+                () => onUsePowerUpClicked?.Invoke(PowerUpType.Laser), out _laserBtnLabel);
+
+            CreateIconBadgeButton(parent, "PowerUp_Shop", sprites, sprites.IconShop, "100C", font,
+                BlockPalette.AccentGold, BlockPalette.Background, BlockPalette.Background,
+                new Vector2(0.765f, 0.06f), new Vector2(1.00f, 0.94f),
+                () => onShopClicked?.Invoke(), out _shopCoinBtnLabel);
         }
 
         private void BuildShopOverlay(
@@ -769,6 +772,94 @@ namespace BlockBlast.Unity
             rt.offsetMax = Vector2.zero;
             go.GetComponent<Image>().color = BlockPalette.OverlayBackdrop;
             return go;
+        }
+
+        private static void CreateIconOnlyButton(
+            RectTransform parent,
+            string name,
+            ProceduralSpriteFactory sprites,
+            Sprite iconSprite,
+            Color bgColor,
+            Color iconColor,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Action onClick)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var bgImg = go.GetComponent<Image>();
+            bgImg.sprite = sprites.RoundedPanelSprite;
+            bgImg.type = Image.Type.Sliced;
+            bgImg.color = bgColor;
+
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(rt, false);
+            var iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0.18f, 0.18f);
+            iconRt.anchorMax = new Vector2(0.82f, 0.82f);
+            iconRt.offsetMin = Vector2.zero;
+            iconRt.offsetMax = Vector2.zero;
+
+            var iconImg = iconGo.GetComponent<Image>();
+            iconImg.sprite = iconSprite;
+            iconImg.color = iconColor;
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+        }
+
+        private static void CreateIconBadgeButton(
+            RectTransform parent,
+            string name,
+            ProceduralSpriteFactory sprites,
+            Sprite iconSprite,
+            string badgeText,
+            Font font,
+            Color bgColor,
+            Color iconColor,
+            Color textColor,
+            Vector2 anchorMin,
+            Vector2 anchorMax,
+            Action onClick,
+            out Text badgeLabel)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
+            go.transform.SetParent(parent, false);
+            var rt = go.GetComponent<RectTransform>();
+            rt.anchorMin = anchorMin;
+            rt.anchorMax = anchorMax;
+            rt.offsetMin = Vector2.zero;
+            rt.offsetMax = Vector2.zero;
+
+            var bgImg = go.GetComponent<Image>();
+            bgImg.sprite = sprites.RoundedPanelSprite;
+            bgImg.type = Image.Type.Sliced;
+            bgImg.color = bgColor;
+
+            go.GetComponent<Button>().onClick.AddListener(() => onClick?.Invoke());
+
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(rt, false);
+            var iconRt = iconGo.GetComponent<RectTransform>();
+            iconRt.anchorMin = new Vector2(0.08f, 0.14f);
+            iconRt.anchorMax = new Vector2(0.46f, 0.86f);
+            iconRt.offsetMin = Vector2.zero;
+            iconRt.offsetMax = Vector2.zero;
+
+            var iconImg = iconGo.GetComponent<Image>();
+            iconImg.sprite = iconSprite;
+            iconImg.color = iconColor;
+            iconImg.preserveAspect = true;
+            iconImg.raycastTarget = false;
+
+            badgeLabel = CreateLabel(rt, badgeText, font, 26, textColor, new Vector2(0.44f, 0.05f), new Vector2(0.95f, 0.95f));
         }
 
         private static Button CreateActionButton(

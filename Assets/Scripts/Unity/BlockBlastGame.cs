@@ -127,8 +127,17 @@ namespace BlockBlast.Unity
             _safeAreaRoot = safeGo.GetComponent<RectTransform>();
             ApplySafeArea();
 
+            // Centered portrait play column (keeps HUD, Board, Power-Ups, and Tray aligned cleanly on any aspect ratio)
+            var playColGo = new GameObject("PlayColumn", typeof(RectTransform), typeof(AspectRatioFitter));
+            playColGo.transform.SetParent(_safeAreaRoot, false);
+            var playColRt = playColGo.GetComponent<RectTransform>();
+            StretchFull(playColRt);
+            var colAspect = playColGo.GetComponent<AspectRatioFitter>();
+            colAspect.aspectMode = AspectRatioFitter.AspectMode.FitInParent;
+            colAspect.aspectRatio = 9f / 16f;
+
             var topBarGo = new GameObject("TopHudRegion", typeof(RectTransform));
-            topBarGo.transform.SetParent(_safeAreaRoot, false);
+            topBarGo.transform.SetParent(playColRt, false);
             var topBarRt = topBarGo.GetComponent<RectTransform>();
             topBarRt.anchorMin = new Vector2(0f, 0.84f);
             topBarRt.anchorMax = new Vector2(1f, 0.99f);
@@ -136,7 +145,7 @@ namespace BlockBlast.Unity
             topBarRt.offsetMax = Vector2.zero;
 
             var boardSlotGo = new GameObject("BoardRegion", typeof(RectTransform));
-            boardSlotGo.transform.SetParent(_safeAreaRoot, false);
+            boardSlotGo.transform.SetParent(playColRt, false);
             var boardSlotRt = boardSlotGo.GetComponent<RectTransform>();
             boardSlotRt.anchorMin = new Vector2(0.04f, 0.36f);
             boardSlotRt.anchorMax = new Vector2(0.96f, 0.83f);
@@ -156,7 +165,7 @@ namespace BlockBlast.Unity
 
             // Power-Up quick bar between Board and Tray
             var powerUpBarGo = new GameObject("PowerUpBarRegion", typeof(RectTransform));
-            powerUpBarGo.transform.SetParent(_safeAreaRoot, false);
+            powerUpBarGo.transform.SetParent(playColRt, false);
             var powerUpBarRt = powerUpBarGo.GetComponent<RectTransform>();
             powerUpBarRt.anchorMin = new Vector2(0.04f, 0.29f);
             powerUpBarRt.anchorMax = new Vector2(0.96f, 0.35f);
@@ -165,7 +174,7 @@ namespace BlockBlast.Unity
 
             // Bottom strip (0.00..0.08) reserved for AdMob Adaptive Banner so fingers never mis-tap ads
             var trayPanelGo = new GameObject("TrayRegion", typeof(RectTransform), typeof(Image));
-            trayPanelGo.transform.SetParent(_safeAreaRoot, false);
+            trayPanelGo.transform.SetParent(playColRt, false);
             var trayPanelRt = trayPanelGo.GetComponent<RectTransform>();
             trayPanelRt.anchorMin = new Vector2(0.04f, 0.09f);
             trayPanelRt.anchorMax = new Vector2(0.96f, 0.28f);
