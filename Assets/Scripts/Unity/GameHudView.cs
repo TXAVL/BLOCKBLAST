@@ -8,10 +8,16 @@ namespace BlockBlast.Unity
 {
     public sealed class GameHudView : MonoBehaviour
     {
-        private Text _leftTitleText;
-        private Text _leftValueText;
-        private Text _midTitleText;
-        private Text _midValueText;
+        private Text _bestText;
+        private Text _scoreText;
+        private Text _subtitleText;
+        private float _shownScore;
+        private int _targetScore;
+
+        private GameObject _homePanel;
+        private Text _homeAdventureLabel;
+        private int _unlockedLevel = 1;
+        private Text _gameOverTitleText;
         private Text _comboBannerText;
 
         private Text _rerollBtnLabel;
@@ -72,6 +78,13 @@ namespace BlockBlast.Unity
             (_gameOverPanel != null && _gameOverPanel.activeSelf) ||
             (_victoryPanel != null && _victoryPanel.activeSelf);
 
+        public bool IsHomeOpen => _homePanel != null && _homePanel.activeSelf;
+
+        public void ShowHome()
+        {
+            if (_homePanel != null) _homePanel.SetActive(true);
+        }
+
         public void Initialize(
             RectTransform topBarParent,
             RectTransform powerUpBarParent,
@@ -98,7 +111,7 @@ namespace BlockBlast.Unity
                 sprites,
                 font,
                 () => { onUiClick?.Invoke(); onRestartClicked?.Invoke(); },
-                () => { onUiClick?.Invoke(); SetLevelSelectVisible(true); },
+                () => { onUiClick?.Invoke(); ShowHome(); },
                 () => { onUiClick?.Invoke(); OpenSettings(); });
 
             BuildPowerUpBar(
@@ -125,12 +138,22 @@ namespace BlockBlast.Unity
                 () => { onUiClick?.Invoke(); onNextLevelClicked?.Invoke(); },
                 () => { onUiClick?.Invoke(); SetLevelSelectVisible(true); });
 
+            // Built before the other modals so they all render above the home screen
+            BuildHomeOverlay(
+                overlayParent,
+                sprites,
+                font,
+                () => { onUiClick?.Invoke(); _homePanel.SetActive(false); onSelectLevelClicked?.Invoke(_unlockedLevel); },
+                () => { onUiClick?.Invoke(); _homePanel.SetActive(false); onSelectClassicClicked?.Invoke(); },
+                () => { onUiClick?.Invoke(); SetLevelSelectVisible(true); },
+                () => { onUiClick?.Invoke(); OpenSettings(); });
+
             BuildLevelSelectOverlay(
                 overlayParent,
                 sprites,
                 font,
-                () => { onUiClick?.Invoke(); onSelectClassicClicked?.Invoke(); },
-                lv => { onUiClick?.Invoke(); onSelectLevelClicked?.Invoke(lv); },
+                () => { onUiClick?.Invoke(); _homePanel.SetActive(false); onSelectClassicClicked?.Invoke(); },
+                lv => { onUiClick?.Invoke(); _homePanel.SetActive(false); onSelectLevelClicked?.Invoke(lv); },
                 onUiClick);
 
             BuildSettingsOverlay(
@@ -154,26 +177,40 @@ namespace BlockBlast.Unity
             BuildRewardToastPopup(overlayParent, sprites, font, onUiClick);
         }
 
-        public void UpdateClassicHud(int score, int bestScore)
+        public void UpdateClassicHud(int score, int bestScore, int combo)
         {
-            _leftTitleText.text = "CLASSIC SCORE";
-            _leftTitleText.color = BlockPalette.AccentCyan;
-            _leftValueText.text = score.ToString();
-
-            _midTitleText.text = "BEST";
-            _midTitleText.color = BlockPalette.AccentGold;
-            _midValueText.text = bestScore.ToString();
+            SetScores(score, bestScore);
+            _subtitleText.text = combo > 0 ? "COMBO x" + combo : string.Empty;
+            _subtitleText.color = BlockPalette.AccentGold;
         }
 
-        public void UpdateAdventureHud(LevelDefinition level, int currentProgress, int score)
+        public void UpdateAdventureHud(LevelDefinition level, int currentProgress, int score, int bestScore)
         {
-            _leftTitleText.text = "LV." + level.LevelNumber + " " + level.Title.ToUpperInvariant();
-            _leftTitleText.color = BlockPalette.AccentCyan;
-            _leftValueText.text = FormatGoalProgress(level.GoalType, currentProgress, level.TargetValue);
+            SetScores(score, bestScore);
+            _subtitleText.text = "LV." + level.LevelNumber + " " + level.Title.ToUpperInvariant()
+                + "   " + FormatGoalProgress(level.GoalType, currentProgress, level.TargetValue);
+            _subtitleText.color = BlockPalette.TextPrimary;
+        }
 
-            _midTitleText.text = "SCORE";
-            _midTitleText.color = BlockPalette.TextMuted;
-            _midValueText.text = score.ToString();
+        private void SetScores(int score, int bestScore)
+        {
+            _bestText.text = bestScore.ToString();
+            _targetScore = score;
+            if (score <= _shownScore)
+            {
+                _shownScore = score;
+                _scoreText.text = score.ToString();
+            }
+        }
+
+        // Roll the big score up toward its target instead of jumping
+        private void Update()
+        {
+            if (_scoreText == null || _shownScore >= _targetScore) return;
+
+            float speed = Mathf.Max(60f, (_targetScore - _shownScore) * 6f);
+            _shownScore = Mathf.MoveTowards(_shownScore, _targetScore, speed * Time.unscaledDeltaTime);
+            _scoreText.text = Mathf.FloorToInt(_shownScore).ToString();
         }
 
         public void UpdateInventoryAndCoins(int coins, int rerolls, int bombs, int lasers)
@@ -220,6 +257,9 @@ namespace BlockBlast.Unity
 
         public void RefreshLevelSelect(int unlockedLevel, GameMode activeMode, int activeLevelNumber)
         {
+            _unlockedLevel = unlockedLevel;
+            if (_homeAdventureLabel != null) _homeAdventureLabel.text = "ADVENTURE  LV." + unlockedLevel;
+            if (_homePanel != null) _homePanel.GetComponent<Image>().color = Opaque(BlockPalette.Background);
             if (_levelButtons == null) return;
 
             for (int i = 0; i < _levelButtons.Length; i++)
@@ -287,13 +327,15 @@ namespace BlockBlast.Unity
             if (_shopPanel != null) _shopPanel.SetActive(visible);
         }
 
-        public void SetGameOverVisible(bool visible, int finalScore, int bestScore, bool canRevive)
+        public void SetGameOverVisible(bool visible, int finalScore, int bestScore, bool canRevive, bool isNewBest)
         {
             if (_gameOverPanel == null) return;
             _gameOverPanel.SetActive(visible);
             if (visible)
             {
-                _gameOverScoreText.text = "SCORE  " + finalScore;
+                _gameOverTitleText.text = isNewBest ? "NEW BEST!" : "NO MORE SPACE";
+                _gameOverTitleText.color = isNewBest ? BlockPalette.AccentGold : BlockPalette.TextPrimary;
+                _gameOverScoreText.text = finalScore.ToString();
                 _gameOverBestText.text = "BEST  " + bestScore;
                 if (_reviveButtonObj != null) _reviveButtonObj.SetActive(canRevive);
             }
@@ -367,24 +409,40 @@ namespace BlockBlast.Unity
             Action onLevelsClicked,
             Action onSettingsClicked)
         {
-            var leftCard = CreateCard(parent, "LeftCard", sprites, new Vector2(0.03f, 0.28f), new Vector2(0.41f, 0.94f));
-            _leftTitleText = CreateLabel(leftCard, "SCORE", font, 19, BlockPalette.TextMuted, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
-            _leftValueText = CreateLabel(leftCard, "0", font, 36, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
+            var crownGo = new GameObject("Crown", typeof(RectTransform), typeof(Image));
+            crownGo.transform.SetParent(parent, false);
+            var crownRt = crownGo.GetComponent<RectTransform>();
+            crownRt.anchorMin = new Vector2(0.03f, 0.68f);
+            crownRt.anchorMax = new Vector2(0.12f, 0.96f);
+            crownRt.offsetMin = Vector2.zero;
+            crownRt.offsetMax = Vector2.zero;
+            var crown = crownGo.GetComponent<Image>();
+            crown.sprite = sprites.CrownSprite;
+            crown.color = BlockPalette.AccentGold;
+            crown.preserveAspect = true;
+            crown.raycastTarget = false;
 
-            var midCard = CreateCard(parent, "MidCard", sprites, new Vector2(0.43f, 0.28f), new Vector2(0.61f, 0.94f));
-            _midTitleText = CreateLabel(midCard, "BEST", font, 19, BlockPalette.AccentGold, new Vector2(0.04f, 0.56f), new Vector2(0.96f, 0.94f));
-            _midValueText = CreateLabel(midCard, "0", font, 32, BlockPalette.TextPrimary, new Vector2(0.04f, 0.06f), new Vector2(0.96f, 0.60f));
+            _bestText = CreateLabel(parent, "0", font, 40, BlockPalette.AccentGold, new Vector2(0.14f, 0.68f), new Vector2(0.55f, 0.96f));
+            _bestText.alignment = TextAnchor.MiddleLeft;
 
-            CreateIconOnlyButton(parent, "LevelsButton", sprites, sprites.IconLevels, BlockPalette.HudCard, BlockPalette.AccentGold,
-                new Vector2(0.63f, 0.28f), new Vector2(0.735f, 0.94f), onLevelsClicked);
+            _scoreText = CreateLabel(parent, "0", font, 104, BlockPalette.TextPrimary, new Vector2(0.05f, 0.24f), new Vector2(0.95f, 0.68f));
+            _scoreText.verticalOverflow = VerticalWrapMode.Overflow;
+            var shadow = _scoreText.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color(0f, 0f, 0f, 0.35f);
+            shadow.effectDistance = new Vector2(0f, -6f);
 
-            CreateIconOnlyButton(parent, "SettingsButton", sprites, sprites.IconSettings, BlockPalette.HudCard, BlockPalette.AccentPurple,
-                new Vector2(0.75f, 0.28f), new Vector2(0.855f, 0.94f), onSettingsClicked);
+            _subtitleText = CreateLabel(parent, string.Empty, font, 26, BlockPalette.TextPrimary, new Vector2(0.03f, 0.12f), new Vector2(0.97f, 0.25f));
+
+            CreateIconOnlyButton(parent, "HomeButton", sprites, sprites.IconLevels, BlockPalette.HudCard, BlockPalette.AccentGold,
+                new Vector2(0.63f, 0.68f), new Vector2(0.735f, 0.96f), onLevelsClicked);
 
             CreateIconOnlyButton(parent, "RestartButton", sprites, sprites.IconRestart, BlockPalette.HudCard, BlockPalette.AccentCyan,
-                new Vector2(0.87f, 0.28f), new Vector2(0.97f, 0.94f), onRestartClicked);
+                new Vector2(0.75f, 0.68f), new Vector2(0.855f, 0.96f), onRestartClicked);
 
-            _comboBannerText = CreateLabel(parent, string.Empty, font, 30, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.26f));
+            CreateIconOnlyButton(parent, "SettingsButton", sprites, sprites.IconSettings, BlockPalette.HudCard, BlockPalette.TextPrimary,
+                new Vector2(0.87f, 0.68f), new Vector2(0.975f, 0.96f), onSettingsClicked);
+
+            _comboBannerText = CreateLabel(parent, string.Empty, font, 30, BlockPalette.AccentCyan, new Vector2(0.05f, 0f), new Vector2(0.95f, 0.12f));
             _comboBannerText.color = new Color(BlockPalette.AccentCyan.r, BlockPalette.AccentCyan.g, BlockPalette.AccentCyan.b, 0f);
         }
 
@@ -680,6 +738,56 @@ namespace BlockBlast.Unity
             _calloutRoot.gameObject.SetActive(false);
         }
 
+        private static Color Opaque(Color color)
+        {
+            color.a = 1f;
+            return color;
+        }
+
+        private void BuildHomeOverlay(
+            RectTransform parent,
+            ProceduralSpriteFactory sprites,
+            Font font,
+            Action onAdventure,
+            Action onClassic,
+            Action onStages,
+            Action onSettings)
+        {
+            _homePanel = CreateOverlayBackdrop(parent, "HomeOverlay");
+            _homePanel.GetComponent<Image>().color = Opaque(BlockPalette.Background);
+            var root = _homePanel.GetComponent<RectTransform>();
+
+            // Logo: a row of beveled tiles over the title
+            for (int i = 0; i < 5; i++)
+            {
+                var tileGo = new GameObject("LogoTile_" + i, typeof(RectTransform), typeof(Image));
+                tileGo.transform.SetParent(root, false);
+                var rt = tileGo.GetComponent<RectTransform>();
+                float x = 0.20f + i * 0.12f;
+                float lift = i % 2 == 0 ? 0f : 0.025f;
+                rt.anchorMin = new Vector2(x, 0.75f + lift);
+                rt.anchorMax = new Vector2(x + 0.11f, 0.82f + lift);
+                rt.offsetMin = Vector2.zero;
+                rt.offsetMax = Vector2.zero;
+                var img = tileGo.GetComponent<Image>();
+                img.sprite = sprites.BlockTileSprite;
+                img.color = BlockPalette.GetBlockColor(i + 1);
+                img.preserveAspect = true;
+                img.raycastTarget = false;
+            }
+
+            CreateLabel(root, "NEON BLAST", font, 96, BlockPalette.TextPrimary, new Vector2(0.03f, 0.63f), new Vector2(0.97f, 0.74f));
+
+            CreateActionButton(root, "ADVENTURE", sprites, font, new Color(0.96f, 0.53f, 0.12f, 1f), Color.white,
+                new Vector2(0.18f, 0.40f), new Vector2(0.82f, 0.49f), onAdventure, out _homeAdventureLabel, 40);
+            CreateActionButton(root, "CLASSIC", sprites, font, new Color(0.20f, 0.72f, 0.29f, 1f), Color.white,
+                new Vector2(0.18f, 0.29f), new Vector2(0.82f, 0.38f), onClassic, out _, 40);
+            CreateActionButton(root, "ALL STAGES", sprites, font, BlockPalette.HudCard, BlockPalette.TextPrimary,
+                new Vector2(0.18f, 0.19f), new Vector2(0.49f, 0.26f), onStages, out _, 28);
+            CreateActionButton(root, "SETTINGS", sprites, font, BlockPalette.HudCard, BlockPalette.TextPrimary,
+                new Vector2(0.51f, 0.19f), new Vector2(0.82f, 0.26f), onSettings, out _, 28);
+        }
+
         private void BuildGameOverOverlay(
             RectTransform parent,
             ProceduralSpriteFactory sprites,
@@ -691,8 +799,8 @@ namespace BlockBlast.Unity
             _gameOverPanel = CreateOverlayBackdrop(parent, "GameOverOverlay");
             var modal = CreateCard(_gameOverPanel.GetComponent<RectTransform>(), "Modal", sprites, new Vector2(0.09f, 0.22f), new Vector2(0.91f, 0.78f));
 
-            CreateLabel(modal, "GAME OVER", font, 52, BlockPalette.TextPrimary, new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.94f));
-            _gameOverScoreText = CreateLabel(modal, "SCORE  0", font, 38, BlockPalette.AccentCyan, new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.76f));
+            _gameOverTitleText = CreateLabel(modal, "NO MORE SPACE", font, 52, BlockPalette.TextPrimary, new Vector2(0.05f, 0.76f), new Vector2(0.95f, 0.94f));
+            _gameOverScoreText = CreateLabel(modal, "0", font, 72, BlockPalette.AccentCyan, new Vector2(0.05f, 0.62f), new Vector2(0.95f, 0.76f));
             _gameOverBestText = CreateLabel(modal, "BEST  0", font, 32, BlockPalette.AccentGold, new Vector2(0.05f, 0.50f), new Vector2(0.95f, 0.62f));
 
             Button reviveBtn = CreateActionButton(modal, "REVIVE (WATCH AD)", sprites, font, BlockPalette.AccentGold, BlockPalette.Background,
@@ -878,7 +986,7 @@ namespace BlockBlast.Unity
             CreateActionButton(modal, "THEME: NEON CYBER", sprites, font, BlockPalette.AccentPurple, BlockPalette.TextPrimary,
                 new Vector2(0.08f, 0.20f), new Vector2(0.92f, 0.30f), () =>
                 {
-                    int next = ((int)SettingsService.Theme + 1) % 3;
+                    int next = ((int)SettingsService.Theme + 1) % 4;
                     SettingsService.Theme = (NeonTheme)next;
                     onUiClick?.Invoke();
                     RefreshSettingsLabels();

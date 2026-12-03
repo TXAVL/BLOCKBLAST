@@ -6,7 +6,8 @@ namespace BlockBlast.Unity
     {
         NeonCyber = 0,
         Synthwave = 1,
-        EmeraldMatrix = 2
+        EmeraldMatrix = 2,
+        ClassicBlue = 3
     }
 
     public static class SettingsService
@@ -50,7 +51,7 @@ namespace BlockBlast.Unity
 
         public static NeonTheme Theme
         {
-            get => (NeonTheme)Mathf.Clamp(PlayerPrefs.GetInt(ThemeKey, 0), 0, 2);
+            get => (NeonTheme)Mathf.Clamp(PlayerPrefs.GetInt(ThemeKey, (int)NeonTheme.ClassicBlue), 0, 3);
             set { PlayerPrefs.SetInt(ThemeKey, (int)value); PlayerPrefs.Save(); }
         }
 
@@ -59,6 +60,7 @@ namespace BlockBlast.Unity
             switch (theme)
             {
                 case NeonTheme.Synthwave: return "SYNTHWAVE";
+                case NeonTheme.ClassicBlue: return "CLASSIC BLUE";
                 case NeonTheme.EmeraldMatrix: return "MATRIX";
                 case NeonTheme.NeonCyber:
                 default: return "NEON CYBER";

@@ -9,6 +9,8 @@ namespace BlockBlast.Unity
         public Sprite RoundedPanelSprite { get; }
         public Sprite BlockTileSprite { get; }
         public Sprite GemSprite { get; }
+        public Sprite CellSprite { get; }
+        public Sprite CrownSprite { get; }
 
         public Sprite IconReroll { get; }
         public Sprite IconBomb { get; }
@@ -24,8 +26,10 @@ namespace BlockBlast.Unity
 
         public ProceduralSpriteFactory()
         {
-            RoundedPanelSprite = CreateManagedSprite(CreateRoundedTexture(64, 14, false), new Vector4(16, 16, 16, 16));
-            BlockTileSprite = CreateManagedSprite(CreateRoundedTexture(64, 12, true), Vector4.zero);
+            RoundedPanelSprite = CreateManagedSprite(CreateRoundedTexture(64, 14), new Vector4(16, 16, 16, 16));
+            BlockTileSprite = CreateManagedSprite(CreateBevelBlockTexture(64, 11), Vector4.zero);
+            CellSprite = CreateManagedSprite(CreateRoundedTexture(64, 7), Vector4.zero);
+            CrownSprite = CreateManagedSprite(CreateCrownIconTexture(96), Vector4.zero);
             GemSprite = CreateManagedSprite(CreateDiamondGemTexture(64), Vector4.zero);
 
             IconReroll = CreateManagedSprite(CreateRerollIconTexture(96), Vector4.zero);
@@ -68,36 +72,85 @@ namespace BlockBlast.Unity
             return tex;
         }
 
-        private static Texture2D CreateRoundedTexture(int size, int cornerRadius, bool withBevel)
+        private static Texture2D CreateRoundedTexture(int size, int cornerRadius)
         {
             var tex = CreateBlankTexture(size);
             var pixels = new Color[size * size];
-            float r = cornerRadius;
 
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
                 {
-                    float alpha = ComputeRoundedAlpha(x + 0.5f, y + 0.5f, size, r);
-                    float shade = 1f;
+                    float alpha = ComputeRoundedAlpha(x + 0.5f, y + 0.5f, size, cornerRadius);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
+                }
+            }
 
-                    if (withBevel && alpha > 0.01f)
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        // Four lit facets around a flat face. Tinting multiplies, so the face stays below 1.0
+        // to leave headroom for the brighter top edge.
+        private static Texture2D CreateBevelBlockTexture(int size, int bevel)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float left = x + 0.5f;
+                    float right = size - left;
+                    float bottom = y + 0.5f;
+                    float top = size - bottom;
+                    float edge = Mathf.Min(Mathf.Min(left, right), Mathf.Min(top, bottom));
+
+                    float shade = 0.84f;
+                    if (edge < bevel)
                     {
-                        float ny = (float)y / (size - 1);
-                        float nx = (float)x / (size - 1);
-
-                        shade = Mathf.Lerp(0.84f, 1.08f, ny);
-                        if (ny > 0.86f || nx < 0.10f)
-                        {
-                            shade = Mathf.Min(1.18f, shade + 0.10f);
-                        }
-                        else if (ny < 0.12f || nx > 0.90f)
-                        {
-                            shade *= 0.85f;
-                        }
+                        if (edge == top) shade = 1f;
+                        else if (edge == left) shade = 0.92f;
+                        else if (edge == right) shade = 0.68f;
+                        else shade = 0.55f;
                     }
 
+                    float alpha = ComputeRoundedAlpha(left, bottom, size, 6f);
                     pixels[y * size + x] = new Color(shade, shade, shade, alpha);
+                }
+            }
+
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            return tex;
+        }
+
+        private static Texture2D CreateCrownIconTexture(int size)
+        {
+            var tex = CreateBlankTexture(size);
+            var pixels = new Color[size * size];
+            float half = size * 0.5f;
+            float s = size;
+
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float px = (x + 0.5f) - half;
+                    float py = (y + 0.5f) - half;
+
+                    bool band = Mathf.Abs(px) <= s * 0.36f && py >= -s * 0.30f && py <= -s * 0.18f;
+                    float alpha = band ? 1f : 0f;
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(-s * 0.36f, -s * 0.12f), new Vector2(-s * 0.40f, s * 0.24f), new Vector2(0f, -s * 0.12f)));
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(-s * 0.24f, -s * 0.12f), new Vector2(0f, s * 0.34f), new Vector2(s * 0.24f, -s * 0.12f)));
+                    alpha = Mathf.Max(alpha, TriangleAlpha(px, py,
+                        new Vector2(0f, -s * 0.12f), new Vector2(s * 0.40f, s * 0.24f), new Vector2(s * 0.36f, -s * 0.12f)));
+
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, alpha);
                 }
             }
 

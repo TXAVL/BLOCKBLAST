@@ -5,6 +5,8 @@ namespace BlockBlast.Core
 {
     public sealed class TrayGenerator
     {
+        private const int SolvableAttempts = 12;
+
         private readonly IReadOnlyList<BlockShape> _catalog;
         private readonly Random _random;
         private readonly int _totalWeight;
@@ -40,14 +42,21 @@ namespace BlockBlast.Core
             }
 
             var tray = new BlockShape[count];
+
+            // Prefer a tray the player can fully place; deal the last roll if none is found.
+            for (int attempt = 0; attempt < SolvableAttempts; attempt++)
+            {
+                RollTray(tray);
+                if (BoardSolver.CanPlaceAll(board, tray))
+                {
+                    return tray;
+                }
+            }
+
             bool hasPlaceable = false;
 
             for (int i = 0; i < count; i++)
             {
-                BlockShape picked = PickWeightedShape();
-                int randomColor = _random.Next(1, BlockShapeCatalog.PaletteSize + 1);
-                tray[i] = picked.WithColor(randomColor);
-
                 if (!hasPlaceable && board.CanPlaceAnywhere(tray[i]))
                 {
                     hasPlaceable = true;
@@ -77,6 +86,15 @@ namespace BlockBlast.Core
             }
 
             return tray;
+        }
+
+        private void RollTray(BlockShape[] tray)
+        {
+            for (int i = 0; i < tray.Length; i++)
+            {
+                int color = _random.Next(1, BlockShapeCatalog.PaletteSize + 1);
+                tray[i] = PickWeightedShape().WithColor(color);
+            }
         }
 
         private BlockShape PickWeightedShape()

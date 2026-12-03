@@ -17,6 +17,8 @@ namespace BlockBlast.Tests
             Run("BoardGrid_PreviewCompletedLinesDoesNotMutate", TestPreviewDoesNotMutate);
             Run("ScoreSystem_ComboMultiLineAndAllClear", TestScoringRules);
             Run("TrayGenerator_GuaranteesPlaceableWhenSpaceExists", TestTrayAntiUnfairness);
+            Run("BoardSolver_UsesLineClearsToFitLaterPieces", TestSolverUsesLineClears);
+            Run("TrayGenerator_DealsFullyPlaceableTrayOnCrowdedBoard", TestTraySolvableOnCrowdedBoard);
             Run("BlockBlastEngine_FullTurnRefillAndGameOver", TestEngineTurnAndGameOver);
             Run("LevelCatalog_All20LevelsValidAndPlayable", TestAll20AdventureLevels);
             Run("BoardGrid_GemCollectionOnLineClear", TestGemCollectionOnLineClear);
@@ -140,8 +142,14 @@ namespace BlockBlast.Tests
 
             ScoreDelta d3 = scoring.ApplyTurn(2, 0, false);
             Assert(d3.TotalAdded == 2, "Expected 2 placement points");
-            Assert(scoring.ComboCount == 0, "Expected combo reset to 0");
             Assert(scoring.HighScore == 379, "Expected HighScore 379");
+
+            for (int i = 1; i < ScoreSystem.ComboGraceMoves; i++)
+            {
+                scoring.ApplyTurn(1, 0, false);
+            }
+
+            Assert(scoring.ComboCount == 0, "Combo must be gone after the grace window");
         }
 
         private static void TestTrayAntiUnfairness()
@@ -173,6 +181,39 @@ namespace BlockBlast.Tests
             }
 
             Assert(anyFits, "TrayGenerator must include at least one placeable piece when catalog has one");
+        }
+
+        private static void TestSolverUsesLineClears()
+        {
+            var board = new BoardGrid(8);
+            board.LoadPattern(new[]
+            {
+                "1111111.", "11111.11", "1111.111", "111.1111",
+                "11.11111", "1.111111", ".1111111", "1111111."
+            });
+
+            var dot = new BlockShape("dot", new[] { new GridPosition(0, 0) }, 1);
+            var bar = new BlockShape("bar", new[] { new GridPosition(0, 0), new GridPosition(0, 1), new GridPosition(0, 2) }, 1);
+
+            Assert(!board.CanPlaceAnywhere(bar), "Bar must not fit before any clear");
+            Assert(BoardSolver.CanPlaceAll(board, new[] { bar, dot }), "Dot clears row 0, which opens room for the bar");
+            Assert(!BoardSolver.CanPlaceAll(board, new[] { bar }), "Bar alone cannot be placed");
+        }
+
+        private static void TestTraySolvableOnCrowdedBoard()
+        {
+            var board = new BoardGrid(8);
+            board.LoadPattern(new[]
+            {
+                "11.11.11", "1.11.11.", ".11.11.1", "11.11.11",
+                "1.11....", ".11.....", "11......", "1......."
+            });
+
+            var generator = new TrayGenerator(BlockShapeCatalog.All, seed: 5);
+            for (int i = 0; i < 50; i++)
+            {
+                Assert(BoardSolver.CanPlaceAll(board, generator.GenerateTray(board, 3)), "Unsolvable tray at roll " + i);
+            }
         }
 
         private static void TestEngineTurnAndGameOver()

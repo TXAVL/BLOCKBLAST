@@ -96,7 +96,7 @@ namespace BlockBlast.Unity
             CancelDragIfActive();
             Shape = shape;
             _isInteractable = shape != null && canBePlaced;
-            LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, canBePlaced ? 1f : 0.35f);
+            LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, 1f);
         }
 
         public void UpdatePlaceableState(bool canBePlaced)
@@ -104,13 +104,7 @@ namespace BlockBlast.Unity
             _isInteractable = Shape != null && canBePlaced;
             if (!_isDragging && Shape != null)
             {
-                Color baseColor = BlockPalette.GetBlockColor(Shape.ColorId);
-                baseColor.a = canBePlaced ? 1f : 0.35f;
-                int count = Mathf.Min(Shape.Cells.Count, MaxBlockPoolSize);
-                for (int i = 0; i < count; i++)
-                {
-                    _blockPool[i].color = baseColor;
-                }
+                LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, 1f);
             }
         }
 
@@ -151,8 +145,8 @@ namespace BlockBlast.Unity
             }
 
             Vector2 liftedScreenPos = GetPieceCenterScreenPosition(eventData.pressEventCamera);
-            ReturnContainerToSlot();
             _isDragging = false;
+            ReturnContainerToSlot();
             _activePointerId = int.MinValue;
 
             _onDragReleased?.Invoke(this, liftedScreenPos);
@@ -170,8 +164,8 @@ namespace BlockBlast.Unity
                 return;
             }
 
-            ReturnContainerToSlot();
             _isDragging = false;
+            ReturnContainerToSlot();
             _activePointerId = int.MinValue;
             _onDragCancelled?.Invoke(this);
         }
@@ -184,7 +178,7 @@ namespace BlockBlast.Unity
                 _pieceContainer.anchoredPosition = Vector2.zero;
                 if (Shape != null)
                 {
-                    LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, _isInteractable ? 1f : 0.35f);
+                    LayoutPooledVisuals(TrayCellSize, TrayCellSpacing, 1f);
                 }
             }
         }
@@ -247,7 +241,10 @@ namespace BlockBlast.Unity
             float startX = -totalW * 0.5f + effectiveCell * 0.5f;
             float startY = totalH * 0.5f - effectiveCell * 0.5f;
 
-            Color color = BlockPalette.GetBlockColor(Shape.ColorId);
+            // A piece that fits nowhere is greyed out
+            Color color = _isInteractable || _isDragging
+                ? BlockPalette.GetBlockColor(Shape.ColorId)
+                : new Color(0.42f, 0.45f, 0.55f, 1f);
             color.a = alpha;
 
             int activeCount = Mathf.Min(Shape.Cells.Count, MaxBlockPoolSize);

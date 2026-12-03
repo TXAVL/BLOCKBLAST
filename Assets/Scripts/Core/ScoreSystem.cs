@@ -30,11 +30,13 @@ namespace BlockBlast.Core
     {
         public const int BasePointsPerLine = 10;
         public const int AllClearBonusPoints = 300;
+        public const int ComboGraceMoves = 3;
 
         public int Score { get; private set; }
         public int HighScore { get; private set; }
         public int ComboCount { get; private set; }
         public int TotalLinesCleared { get; private set; }
+        public int MovesSinceClear { get; private set; }
 
         public ScoreSystem(int initialHighScore = 0)
         {
@@ -46,6 +48,7 @@ namespace BlockBlast.Core
             Score = 0;
             ComboCount = 0;
             TotalLinesCleared = 0;
+            MovesSinceClear = 0;
         }
 
         public ScoreDelta ApplyTurn(int placedCells, int linesCleared, bool boardEmptyAfterClear)
@@ -67,6 +70,7 @@ namespace BlockBlast.Core
             if (linesCleared > 0)
             {
                 ComboCount++;
+                MovesSinceClear = 0;
                 TotalLinesCleared += linesCleared;
 
                 // Quadratic multi-line reward scaled by combo streak
@@ -80,7 +84,11 @@ namespace BlockBlast.Core
             }
             else
             {
-                ComboCount = 0;
+                MovesSinceClear++;
+                if (ShouldBreakCombo())
+                {
+                    ComboCount = 0;
+                }
             }
 
             int previousHigh = HighScore;
@@ -94,6 +102,13 @@ namespace BlockBlast.Core
             }
 
             return new ScoreDelta(placementPoints, clearPoints, allClearBonus, ComboCount, isNewHigh);
+        }
+
+        // Called after a placement that cleared nothing. MovesSinceClear already counts it.
+        private bool ShouldBreakCombo()
+        {
+            // TODO(human): decide when a combo streak dies (see ComboGraceMoves, MovesSinceClear, ComboCount).
+            return true;
         }
     }
 }

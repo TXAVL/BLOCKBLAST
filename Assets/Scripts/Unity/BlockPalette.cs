@@ -7,7 +7,6 @@ namespace BlockBlast.Unity
         public static Color Background { get; private set; }
         public static Color BoardFrame { get; private set; }
         public static Color EmptyCell { get; private set; }
-        public static Color TrayPanel { get; private set; }
         public static Color HudCard { get; private set; }
         public static Color TextPrimary { get; private set; }
         public static Color TextMuted { get; private set; }
@@ -38,7 +37,6 @@ namespace BlockBlast.Unity
                     Background = Hex("#12091E");
                     BoardFrame = Hex("#221038");
                     EmptyCell = Hex("#2E184A");
-                    TrayPanel = Hex("#1B0D2E");
                     HudCard = Hex("#261240");
                     AccentCyan = Hex("#FF3EA5");
                     AccentPurple = Hex("#00F5FF");
@@ -58,7 +56,6 @@ namespace BlockBlast.Unity
                     Background = Hex("#05110E");
                     BoardFrame = Hex("#0B231D");
                     EmptyCell = Hex("#12352C");
-                    TrayPanel = Hex("#081B16");
                     HudCard = Hex("#0E2A23");
                     AccentCyan = Hex("#39FF88");
                     AccentPurple = Hex("#00F5FF");
@@ -74,12 +71,31 @@ namespace BlockBlast.Unity
                     };
                     break;
 
+                case NeonTheme.ClassicBlue:
+                    Background = Hex("#44598F");
+                    BoardFrame = Hex("#1A2245");
+                    EmptyCell = Hex("#232D57");
+                    HudCard = Hex("#2F3E6E");
+                    TextMuted = Hex("#C3CEEA");
+                    AccentCyan = Hex("#4FD8FF");
+                    AccentPurple = Hex("#A96BFF");
+                    _blockColors = new[]
+                    {
+                        Hex("#E5484D"), // Red
+                        Hex("#F5871F"), // Orange
+                        Hex("#F7C928"), // Yellow
+                        Hex("#34B84A"), // Green
+                        Hex("#29C2E0"), // Cyan
+                        Hex("#3B6FE0"), // Blue
+                        Hex("#9B59D6")  // Purple
+                    };
+                    break;
+
                 case NeonTheme.NeonCyber:
                 default:
                     Background = Hex("#080B12");
                     BoardFrame = Hex("#121A2D");
                     EmptyCell = Hex("#1B2642");
-                    TrayPanel = Hex("#0F1627");
                     HudCard = Hex("#152038");
                     AccentCyan = Hex("#00F5FF");
                     AccentPurple = Hex("#A855F7");

@@ -7,6 +7,8 @@ namespace BlockBlast.Unity
 {
     public sealed class BlockBlastGame : MonoBehaviour
     {
+        private static readonly string[] PraiseWords = { "Good", "Great", "Excellent", "Amazing", "Unbelievable" };
+
         private BlockBlastEngine _engine;
         private ProceduralSpriteFactory _sprites;
         private ProceduralAudioService _audio;
@@ -16,7 +18,7 @@ namespace BlockBlast.Unity
 
         private Canvas _canvas;
         private Image _backgroundImage;
-        private Image _trayPanelImage;
+        private bool _runBeatBest;
         private RectTransform _safeAreaRoot;
         private BoardView _boardView;
         private GameHudView _hudView;
@@ -56,6 +58,7 @@ namespace BlockBlast.Unity
 
             BuildUiHierarchy();
             RefreshAllViews();
+            _hudView.ShowHome();
         }
 
         private void Update()
@@ -81,9 +84,9 @@ namespace BlockBlast.Unity
                 {
                     _hudView.CloseAllMenus();
                 }
-                else if (_engine.IsGameOver)
+                else if (_hudView != null && !_hudView.IsHomeOpen)
                 {
-                    RestartGame();
+                    _hudView.ShowHome();
                 }
                 else
                 {
@@ -191,19 +194,13 @@ namespace BlockBlast.Unity
             powerUpBarRt.offsetMax = Vector2.zero;
 
             // Bottom strip (0.00..0.08) reserved for AdMob Adaptive Banner so fingers never mis-tap ads
-            var trayPanelGo = new GameObject("TrayRegion", typeof(RectTransform), typeof(Image));
+            var trayPanelGo = new GameObject("TrayRegion", typeof(RectTransform));
             trayPanelGo.transform.SetParent(playColRt, false);
             var trayPanelRt = trayPanelGo.GetComponent<RectTransform>();
             trayPanelRt.anchorMin = new Vector2(0.04f, 0.09f);
             trayPanelRt.anchorMax = new Vector2(0.96f, 0.28f);
             trayPanelRt.offsetMin = Vector2.zero;
             trayPanelRt.offsetMax = Vector2.zero;
-
-            _trayPanelImage = trayPanelGo.GetComponent<Image>();
-            _trayPanelImage.sprite = _sprites.RoundedPanelSprite;
-            _trayPanelImage.type = Image.Type.Sliced;
-            _trayPanelImage.color = BlockPalette.TrayPanel;
-            _trayPanelImage.raycastTarget = false;
 
             // Nested Canvas on DragLayer isolates dragging mesh rebuilds from the rest of the UI
             var dragLayerGo = new GameObject("DragLayer", typeof(RectTransform), typeof(Canvas));
@@ -335,6 +332,7 @@ namespace BlockBlast.Unity
             {
                 if (result.ScoreDelta.IsNewHighScore)
                 {
+                    _runBeatBest = true;
                     SaveService.SaveHighScore(_engine.Scoring.HighScore);
                 }
 
@@ -414,39 +412,27 @@ namespace BlockBlast.Unity
             }
             _haptics?.LineClearPunch(lines + Mathf.Max(0, combo - 1));
 
-            // VIP Callout & Voice Announcer tiering
+            // Praise grows with lines cleared at once plus the running combo
+            int tier = lines + Mathf.Max(0, combo - 1);
+            string added = "+" + result.ScoreDelta.TotalAdded;
+            string detail = combo > 1 ? "COMBO x" + combo + "   " + added : added;
+
             if (result.ScoreDelta.AllClearBonus > 0)
             {
-                _hudView.ShowHypeCallout("PERFECT CLEAR!", "+" + result.ScoreDelta.TotalAdded, BlockPalette.AccentGold);
-                _voice?.Speak("Perfect clear! Unbelievable!", 1.15f, 1.04f);
-            }
-            else if (combo >= 5 || lines >= 5)
-            {
-                _hudView.ShowHypeCallout("NEON OVERDRIVE!", "COMBO x" + combo, BlockPalette.AccentPurple);
-                _voice?.Speak("Unbelievable! Neon overdrive!", 1.18f, 1.08f);
-            }
-            else if (combo >= 4 || lines >= 4)
-            {
-                _hudView.ShowHypeCallout("UNBELIEVABLE!", "COMBO x" + combo, BlockPalette.AccentGold);
-                _voice?.Speak("Unbelievable!", 1.15f, 1.05f);
-            }
-            else if (combo >= 3 || lines >= 3)
-            {
-                _hudView.ShowHypeCallout("EXCELLENT!", lines + " LINES  +" + result.ScoreDelta.TotalAdded, BlockPalette.AccentCyan);
-                _voice?.Speak("Excellent!", 1.12f, 1.05f);
-            }
-            else if (combo == 2 || lines == 2)
-            {
-                _hudView.ShowHypeCallout("GREAT!", "COMBO x" + Mathf.Max(combo, lines), accent);
-                _voice?.Speak("Great!", 1.08f, 1.06f);
-            }
-            else if (result.GemsCollectedThisTurn > 0)
-            {
-                _hudView.ShowComboBanner("+" + result.GemsCollectedThisTurn + " GEM  +" + result.ScoreDelta.TotalAdded);
+                _hudView.ShowHypeCallout("PERFECT CLEAR!", added, BlockPalette.AccentGold);
+                _voice?.Speak("Perfect clear!", 1.15f, 1.04f);
             }
             else
             {
-                _hudView.ShowComboBanner("CLEAN! +" + result.ScoreDelta.TotalAdded);
+                int index = Mathf.Clamp(tier - 1, 0, PraiseWords.Length - 1);
+                Color praiseColor = index >= 3 ? BlockPalette.AccentGold : accent;
+                _hudView.ShowHypeCallout(PraiseWords[index].ToUpperInvariant() + "!", detail, praiseColor);
+                _voice?.Speak(PraiseWords[index] + "!", 1.08f + index * 0.025f, 1.05f);
+            }
+
+            if (result.GemsCollectedThisTurn > 0)
+            {
+                _hudView.ShowComboBanner("+" + result.GemsCollectedThisTurn + " GEM");
             }
         }
 
@@ -468,7 +454,6 @@ namespace BlockBlast.Unity
             BlockPalette.ApplyTheme(SettingsService.Theme);
             EnsureCameraBackground();
             if (_backgroundImage != null) _backgroundImage.color = BlockPalette.Background;
-            if (_trayPanelImage != null) _trayPanelImage.color = BlockPalette.TrayPanel;
             _boardView?.ApplyTheme();
             _audio?.SyncMusicState();
             RefreshAllViews();
@@ -521,6 +506,7 @@ namespace BlockBlast.Unity
             }
 
             SaveService.TryConsumePowerUp(type);
+            SaveService.SaveHighScore(_engine.Scoring.HighScore);
 
             if (result.IsLevelCompleted && _engine.CurrentLevel != null)
             {
@@ -697,18 +683,19 @@ namespace BlockBlast.Unity
 
             if (_engine.CurrentMode == GameMode.Adventure && _engine.CurrentLevel != null)
             {
-                _hudView.UpdateAdventureHud(_engine.CurrentLevel, _engine.GetCurrentGoalProgress(), _engine.Scoring.Score);
+                _hudView.UpdateAdventureHud(_engine.CurrentLevel, _engine.GetCurrentGoalProgress(), _engine.Scoring.Score, _engine.Scoring.HighScore);
                 bool hasNext = _engine.CurrentLevel.LevelNumber < LevelCatalog.TotalLevels;
                 _hudView.SetVictoryVisible(_engine.IsLevelCompleted, _engine.CurrentLevel, _engine.Scoring.Score, hasNext);
             }
             else
             {
-                _hudView.UpdateClassicHud(_engine.Scoring.Score, _engine.Scoring.HighScore);
+                _hudView.UpdateClassicHud(_engine.Scoring.Score, _engine.Scoring.HighScore, _engine.Scoring.ComboCount);
                 _hudView.SetVictoryVisible(false, null, 0, false);
             }
 
             bool canRevive = _engine.CanRevive && (_adMob == null || _adMob.IsRewardedReady);
-            _hudView.SetGameOverVisible(_engine.IsGameOver, _engine.Scoring.Score, _engine.Scoring.HighScore, canRevive);
+            if (_engine.Scoring.Score == 0) _runBeatBest = false;
+            _hudView.SetGameOverVisible(_engine.IsGameOver, _engine.Scoring.Score, _engine.Scoring.HighScore, canRevive, _runBeatBest);
             _hudView.UpdateInventoryAndCoins(
                 SaveService.GetCoins(),
                 SaveService.GetPowerUpCount(PowerUpType.Reroll),

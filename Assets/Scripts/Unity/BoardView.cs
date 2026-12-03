@@ -32,12 +32,19 @@ namespace BlockBlast.Unity
         private Image[,] _cellImages;
         private Image[,] _gemImages;
         private RectTransform[,] _cellRects;
-        private float _cellSpacing = 6f;
-        private float _padding = 12f;
+        private float _cellSpacing = 3f;
+        private float _padding = 10f;
         private Coroutine _shakeRoutine;
 
         private readonly PooledShard[] _shards = new PooledShard[ShardPoolSize];
         private int _activeShardCount;
+
+        private const float BurstDuration = 0.26f;
+        private const float BurstStagger = 0.03f;
+        private Image[,] _burstImages;
+        private float[,] _burstAge;
+        private Color _burstColor;
+        private int _activeBurstCount;
 
         private GameObject _floatingScoreGo;
         private RectTransform _floatingScoreRt;
@@ -81,7 +88,7 @@ namespace BlockBlast.Unity
 
                     var rt = cellGo.GetComponent<RectTransform>();
                     var img = cellGo.GetComponent<Image>();
-                    img.sprite = sprites.BlockTileSprite;
+                    img.sprite = sprites.CellSprite;
                     img.color = BlockPalette.EmptyCell;
                     img.raycastTarget = false;
 
@@ -120,6 +127,22 @@ namespace BlockBlast.Unity
 
         private void InitializeFxPools()
         {
+            _burstImages = new Image[_boardSize, _boardSize];
+            _burstAge = new float[_boardSize, _boardSize];
+            for (int r = 0; r < _boardSize; r++)
+            {
+                for (int c = 0; c < _boardSize; c++)
+                {
+                    var burstGo = new GameObject("Burst_" + r + "_" + c, typeof(RectTransform), typeof(Image));
+                    burstGo.transform.SetParent(_fxLayer, false);
+                    var burst = burstGo.GetComponent<Image>();
+                    burst.sprite = _sprites.BlockTileSprite;
+                    burst.raycastTarget = false;
+                    burstGo.SetActive(false);
+                    _burstImages[r, c] = burst;
+                }
+            }
+
             for (int i = 0; i < ShardPoolSize; i++)
             {
                 var go = new GameObject("Shard_" + i, typeof(RectTransform), typeof(Image));
@@ -164,6 +187,11 @@ namespace BlockBlast.Unity
         private void Update()
         {
             float dt = Time.deltaTime;
+
+            if (_activeBurstCount > 0)
+            {
+                UpdateLineBurst(dt);
+            }
 
             if (_activeShardCount > 0)
             {
@@ -323,7 +351,7 @@ namespace BlockBlast.Unity
                 for (int c = 0; c < _boardSize; c++)
                 {
                     int colorId = board.GetCell(r, c);
-                    _cellImages[r, c].color = BlockPalette.GetBlockColor(colorId);
+                    PaintCell(r, c, colorId > 0, BlockPalette.GetBlockColor(colorId));
                     _cellRects[r, c].localScale = Vector3.one;
                     _gemImages[r, c].enabled = board.HasGem(r, c);
                 }
@@ -336,34 +364,104 @@ namespace BlockBlast.Unity
             if (!preview.IsValid || shape == null) return;
 
             Color pieceColor = BlockPalette.GetBlockColor(shape.ColorId);
-            Color ghostColor = Color.Lerp(BlockPalette.EmptyCell, pieceColor, 0.48f);
+            Color ghostColor = pieceColor;
+            ghostColor.a = 0.45f;
 
             for (int i = 0; i < preview.Cells.Count; i++)
             {
                 GridPosition pos = preview.Cells[i];
-                _cellImages[pos.Row, pos.Col].color = ghostColor;
+                PaintCell(pos.Row, pos.Col, true, ghostColor);
             }
 
-            if (preview.LinesToClear.TotalLines > 0)
+            // Lines about to clear turn into the dragged piece's color
+            for (int i = 0; i < preview.LinesToClear.Rows.Count; i++)
             {
-                Color glowColor = Color.Lerp(pieceColor, BlockPalette.ClearHighlight, 0.5f);
-
-                for (int i = 0; i < preview.LinesToClear.Rows.Count; i++)
+                for (int c = 0; c < _boardSize; c++)
                 {
-                    int r = preview.LinesToClear.Rows[i];
-                    for (int c = 0; c < _boardSize; c++)
-                    {
-                        _cellImages[r, c].color = glowColor;
-                    }
+                    PaintCell(preview.LinesToClear.Rows[i], c, true, pieceColor);
+                }
+            }
+
+            for (int i = 0; i < preview.LinesToClear.Cols.Count; i++)
+            {
+                for (int r = 0; r < _boardSize; r++)
+                {
+                    PaintCell(r, preview.LinesToClear.Cols[i], true, pieceColor);
+                }
+            }
+        }
+
+        private void PaintCell(int row, int col, bool filled, Color color)
+        {
+            Image img = _cellImages[row, col];
+            Sprite sprite = filled ? _sprites.BlockTileSprite : _sprites.CellSprite;
+            if (img.sprite != sprite) img.sprite = sprite;
+            img.color = filled ? color : BlockPalette.EmptyCell;
+        }
+
+        // Cleared cells pop outward from the middle of the clear. Drawn on the FX layer so a
+        // fast next placement is never overwritten by the animation.
+        private void StartLineBurst(IReadOnlyList<GridPosition> cells, Color accent)
+        {
+            float midRow = 0f;
+            float midCol = 0f;
+            for (int i = 0; i < cells.Count; i++)
+            {
+                midRow += cells[i].Row;
+                midCol += cells[i].Col;
+            }
+            midRow /= cells.Count;
+            midCol /= cells.Count;
+
+            _burstColor = accent;
+            float size = GetCellSizeInCanvasUnits();
+
+            for (int i = 0; i < cells.Count; i++)
+            {
+                int r = cells[i].Row;
+                int c = cells[i].Col;
+                Image burst = _burstImages[r, c];
+                if (!burst.gameObject.activeSelf)
+                {
+                    burst.gameObject.SetActive(true);
+                    _activeBurstCount++;
                 }
 
-                for (int i = 0; i < preview.LinesToClear.Cols.Count; i++)
+                _burstAge[r, c] = -(Mathf.Abs(r - midRow) + Mathf.Abs(c - midCol)) * BurstStagger;
+
+                RectTransform rt = burst.rectTransform;
+                rt.anchorMin = new Vector2(0.5f, 0.5f);
+                rt.anchorMax = new Vector2(0.5f, 0.5f);
+                rt.sizeDelta = new Vector2(size, size);
+                rt.anchoredPosition = _cellRects[r, c].anchoredPosition;
+                rt.localScale = Vector3.one;
+                burst.color = accent;
+            }
+        }
+
+        private void UpdateLineBurst(float dt)
+        {
+            for (int r = 0; r < _boardSize; r++)
+            {
+                for (int c = 0; c < _boardSize; c++)
                 {
-                    int c = preview.LinesToClear.Cols[i];
-                    for (int r = 0; r < _boardSize; r++)
+                    Image burst = _burstImages[r, c];
+                    if (!burst.gameObject.activeSelf) continue;
+
+                    _burstAge[r, c] += dt;
+                    float t = _burstAge[r, c] / BurstDuration;
+                    if (t < 0f) continue;
+
+                    if (t >= 1f)
                     {
-                        _cellImages[r, c].color = glowColor;
+                        burst.gameObject.SetActive(false);
+                        _activeBurstCount--;
+                        continue;
                     }
+
+                    float scale = t < 0.3f ? Mathf.Lerp(1f, 1.2f, t / 0.3f) : Mathf.Lerp(1.2f, 0f, (t - 0.3f) / 0.7f);
+                    burst.rectTransform.localScale = Vector3.one * scale;
+                    burst.color = Color.Lerp(_burstColor, BlockPalette.ClearHighlight, 1f - t);
                 }
             }
         }
@@ -382,7 +480,7 @@ namespace BlockBlast.Unity
 
             if (clearedCells != null && clearedCells.Count > 0)
             {
-                StartCoroutine(FlashClearedCellsCoroutine(clearedCells, burstAccent, 0.24f));
+                StartLineBurst(clearedCells, burstAccent);
                 SpawnPooledShatterBurst(clearedCells, burstAccent);
 
                 if (scoreAdded > 0)
@@ -501,35 +599,6 @@ namespace BlockBlast.Unity
             for (int i = 0; i < cells.Count; i++)
             {
                 _cellRects[cells[i].Row, cells[i].Col].localScale = Vector3.one;
-            }
-        }
-
-        private IEnumerator FlashClearedCellsCoroutine(IReadOnlyList<GridPosition> cells, Color accent, float duration)
-        {
-            float elapsed = 0f;
-            Color flashStart = Color.Lerp(accent, BlockPalette.ClearHighlight, 0.7f);
-
-            while (elapsed < duration)
-            {
-                elapsed += Time.deltaTime;
-                float t = Mathf.Clamp01(elapsed / duration);
-                Color c = Color.Lerp(flashStart, BlockPalette.EmptyCell, t);
-                float scale = Mathf.Lerp(1.16f, 1.0f, t);
-
-                for (int i = 0; i < cells.Count; i++)
-                {
-                    GridPosition pos = cells[i];
-                    _cellImages[pos.Row, pos.Col].color = c;
-                    _cellRects[pos.Row, pos.Col].localScale = Vector3.one * scale;
-                }
-                yield return null;
-            }
-
-            for (int i = 0; i < cells.Count; i++)
-            {
-                GridPosition pos = cells[i];
-                _cellImages[pos.Row, pos.Col].color = BlockPalette.EmptyCell;
-                _cellRects[pos.Row, pos.Col].localScale = Vector3.one;
             }
         }
     }

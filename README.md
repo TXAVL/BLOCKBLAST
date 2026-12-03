@@ -36,6 +36,26 @@ Phiên bản **NEON VIP** của game xếp khối 8x8 chạy mượt trên Andro
 3. Mở project bằng Unity `6000.6.8f1` (`AndroidProjectSetup` sẽ tự tạo `Main.unity` và cấu hình Android).
 4. Nhấn **Play** để test trong Editor, hoặc chọn menu **`BlockBlast -> 2. Build Android APK`** -> file đầu ra tại `Builds/Android/BlockBlast.apk`.
 
+## Build APK bằng GitHub Actions (không cần cài Unity Editor)
+
+Workflow `.github/workflows/android-apk.yml` chạy test rồi build APK mỗi khi push lên `main`, hoặc bấm **Run workflow** trong tab Actions.
+
+**Chuẩn bị một lần** (Settings -> Secrets and variables -> Actions):
+
+| Secret | Nội dung |
+| --- | --- |
+| `UNITY_LICENSE` | Toàn bộ nội dung file `.ulf` |
+| `UNITY_EMAIL` | Email tài khoản Unity |
+| `UNITY_PASSWORD` | Mật khẩu tài khoản Unity |
+
+Lấy file `.ulf`: cài **Unity Hub** (không cần cài Editor), đăng nhập, vào **Preferences -> Licenses -> Add -> Get a free personal license**. Trên Windows file nằm ở `C:\ProgramData\Unity\Unity_lic.ulf`.
+
+**Tải APK:** mở lượt chạy trong tab Actions, tải artifact `BlockBlast-apk`, giải nén.
+
+**Keystore cố định (tùy chọn):** nếu không có, mỗi lượt build ký bằng một debug key khác nhau nên phải gỡ app cũ trước khi cài bản mới (mất tiến độ). Thêm 4 secret `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS` để ký ổn định. Giữ bản sao keystore ở nơi an toàn và không commit vào repo.
+
+APK từ CI chưa kèm Google Mobile Ads SDK nên quảng cáo chạy ở chế độ giả lập.
+
 ## Tích hợp Google AdMob SDK (An toàn trước khi lên CH Play)
 
 - **Mặc định bật `UseTestAds = true`** trong `Assets/Scripts/Unity/AdMobConfig.cs` (dùng bộ Test App ID & Test Ad Unit ID chính thức của Google để tránh khóa tài khoản AdMob vì Invalid Traffic khi game chưa lên CH Play).

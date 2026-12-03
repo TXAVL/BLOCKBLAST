@@ -15,7 +15,6 @@ namespace BlockBlast.Editor
     {
         private const string MainSceneDir = "Assets/Scenes";
         private const string MainScenePath = "Assets/Scenes/Main.unity";
-        private const string ApkOutputDir = "Builds/Android";
         private const string ApkOutputPath = "Builds/Android/BlockBlast.apk";
         private const string SetupDoneKey = "BlockBlast_AutoSetupDone_v1";
 
@@ -60,6 +59,33 @@ namespace BlockBlast.Editor
         [MenuItem("BlockBlast/2. Build Android APK", false, 2)]
         public static void BuildAndroidApkMenu()
         {
+            PrepareProject();
+            if (BuildApk(ApkOutputPath))
+            {
+                EditorUtility.RevealInFinder(ApkOutputPath);
+            }
+        }
+
+        // Entry point for GitHub Actions (game-ci passes these command line arguments).
+        // Exits with a non-zero code on failure so the workflow cannot pass without an APK.
+        public static void BuildFromCI()
+        {
+            PrepareProject();
+
+            if (int.TryParse(GetArgument("-androidVersionCode"), out int versionCode) && versionCode > 0)
+            {
+                PlayerSettings.Android.bundleVersionCode = versionCode;
+            }
+
+            ApplyKeystoreFromArguments();
+
+            string output = GetArgument("-customBuildPath");
+            bool succeeded = BuildApk(string.IsNullOrEmpty(output) ? ApkOutputPath : output);
+            EditorApplication.Exit(succeeded ? 0 : 1);
+        }
+
+        private static void PrepareProject()
+        {
             ConfigureAndroidPlayerSettings();
             if (!File.Exists(MainScenePath))
             {
@@ -69,20 +95,24 @@ namespace BlockBlast.Editor
             {
                 EnsureSceneInBuildSettings();
             }
+        }
 
+        private static bool BuildApk(string outputPath)
+        {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
             {
                 bool switched = EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Android, BuildTarget.Android);
                 if (!switched)
                 {
                     Debug.LogError("[BlockBlast] Failed to switch build target to Android. Ensure Android Build Support module is installed in Unity Hub.");
-                    return;
+                    return false;
                 }
             }
 
-            if (!Directory.Exists(ApkOutputDir))
+            string outputDir = Path.GetDirectoryName(outputPath);
+            if (!string.IsNullOrEmpty(outputDir))
             {
-                Directory.CreateDirectory(ApkOutputDir);
+                Directory.CreateDirectory(outputDir);
             }
 
             EditorUserBuildSettings.buildAppBundle = false;
@@ -90,7 +120,7 @@ namespace BlockBlast.Editor
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { MainScenePath },
-                locationPathName = ApkOutputPath,
+                locationPathName = outputPath,
                 target = BuildTarget.Android,
                 options = BuildOptions.None
             };
@@ -98,13 +128,42 @@ namespace BlockBlast.Editor
             BuildReport report = BuildPipeline.BuildPlayer(options);
             if (report.summary.result == BuildResult.Succeeded)
             {
-                Debug.Log("[BlockBlast] Android APK built successfully: " + Path.GetFullPath(ApkOutputPath));
-                EditorUtility.RevealInFinder(ApkOutputPath);
+                Debug.Log("[BlockBlast] Android APK built successfully: " + Path.GetFullPath(outputPath));
+                return true;
             }
-            else
+
+            Debug.LogError("[BlockBlast] Android APK build failed: " + report.summary.result);
+            return false;
+        }
+
+        // Without a keystore argument Unity signs with a debug key.
+        private static void ApplyKeystoreFromArguments()
+        {
+            string keystore = GetArgument("-androidKeystoreName");
+            if (string.IsNullOrEmpty(keystore))
             {
-                Debug.LogError("[BlockBlast] Android APK build failed: " + report.summary.result);
+                return;
             }
+
+            PlayerSettings.Android.useCustomKeystore = true;
+            PlayerSettings.Android.keystoreName = Path.GetFullPath(keystore);
+            PlayerSettings.Android.keystorePass = GetArgument("-androidKeystorePass");
+            PlayerSettings.Android.keyaliasName = GetArgument("-androidKeyaliasName");
+            PlayerSettings.Android.keyaliasPass = GetArgument("-androidKeyaliasPass");
+        }
+
+        private static string GetArgument(string name)
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (args[i] == name)
+                {
+                    return args[i + 1];
+                }
+            }
+
+            return string.Empty;
         }
 
         private static void ConfigureAndroidPlayerSettings()
