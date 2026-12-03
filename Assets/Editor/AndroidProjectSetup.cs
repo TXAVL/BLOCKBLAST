@@ -145,6 +145,7 @@ namespace BlockBlast.Editor
                 return;
             }
 
+            Debug.Log("[BlockBlast] Signing with the custom release keystore.");
             PlayerSettings.Android.useCustomKeystore = true;
             PlayerSettings.Android.keystoreName = Path.GetFullPath(keystore);
             PlayerSettings.Android.keystorePass = GetArgument("-androidKeystorePass");

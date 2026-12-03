@@ -48,3 +48,7 @@ Tests~/CoreTests/obj/
 
 # Hand-written test project (CI needs it), unlike the Unity generated ones
 !Tests~/CoreTests/CoreTests.csproj
+
+# Signing keys must never be committed
+*.keystore
+*.jks

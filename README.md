@@ -54,6 +54,8 @@ Lấy file `.ulf`: cài **Unity Hub** (không cần cài Editor), đăng nhập,
 
 **Keystore cố định (tùy chọn):** nếu không có, mỗi lượt build ký bằng một debug key khác nhau nên phải gỡ app cũ trước khi cài bản mới (mất tiến độ). Thêm 4 secret `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASS`, `ANDROID_KEYALIAS_NAME`, `ANDROID_KEYALIAS_PASS` để ký ổn định. Giữ bản sao keystore ở nơi an toàn và không commit vào repo.
 
+Cách nhanh nhất: chạy `pwsh tools/setup-keystore.ps1`. Script tạo keystore (CN=TXA STUDIO) trong thư mục `.android-keys` của người dùng, hỏi mật khẩu rồi đặt đủ 4 secret.
+
 APK từ CI chưa kèm Google Mobile Ads SDK nên quảng cáo chạy ở chế độ giả lập.
 
 ## Tích hợp Google AdMob SDK (An toàn trước khi lên CH Play)
