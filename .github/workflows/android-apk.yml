@@ -60,8 +60,8 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Android-
+          key: Library-Android-v2-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Android-v2-
 
       # Pinned to the pre-CLI action: license file activation in the CLI based releases fails with
       # "TimeStamp validation failed" (game-ci/unity-test-runner#336)
