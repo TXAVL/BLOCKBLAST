@@ -45,3 +45,6 @@ Thumbs.db
 # Local test build artifacts
 Tests~/CoreTests/bin/
 Tests~/CoreTests/obj/
+
+# Hand-written test project (CI needs it), unlike the Unity generated ones
+!Tests~/CoreTests/CoreTests.csproj
